@@ -24,8 +24,8 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-python` | adaptive | Advanced for design-level, cross-cutting or risky changes; standard for routine, well-specified changes |
 | `sandhata-secure-ai-usage` | adaptive | Follows the tier of the task it guards |
 | `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
-| Planning skill ([#2](https://github.com/sandhata-ai/sandhata-ai-skills/issues/2)) | advanced | |
-| Design skill ([#1](https://github.com/sandhata-ai/sandhata-ai-skills/issues/1)) | advanced | |
+| `sandhata-delivery-planning` | advanced | Pins `model: opus`. Delegates to the `sandhata-planner` agent (read-only: enforced in Claude Code, by instruction in Copilot) when not on an advanced model. |
+| `sandhata-solution-design` | advanced | Pins `model: opus`. Same delegation as planning. |
 | `sandhata-promptfoo-evals` | advanced to design suites, standard to run them | Pins `model: opus`, so running it by name in Claude Code uses Opus. Run an existing suite on a standard model. |
 
 ## How each tool applies the policy

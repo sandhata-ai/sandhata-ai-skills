@@ -2,6 +2,16 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.8.0] - 2026-12-15
+
+### Added
+- `sandhata-delivery-planning` 0.1.0 (mandatory, advanced tier, draft): turns a goal, design or gaps list into a living plan and, only when asked, GitHub issues. Combines the planning practices of Claude Code plan mode and the `feature-dev` plugin, Codex Plan mode and ExecPlans, Cursor Plan Mode, the Copilot Plan agent and widely used planning skills: no code before approval, explore before asking, defaults recorded as assumptions, decision-complete vertical slices with interfaces and observable acceptance criteria, review focus, and progress, decision and surprise logs. References for the issue template, definition of done, estimation, and branch and PR naming, plus a plan template (issue #2).
+- `sandhata-solution-design` 0.1.0 (mandatory, advanced tier, draft): design docs and ADRs with real options against stated drivers, tenancy, a STRIDE threat model, privacy and residency, failure modes, rollout and rollback, evidence-based claims, critic and builder-check passes, and a hand-off to planning. References for the design doc and ADR templates (Nygard with MADR drivers and confirmation), a design review checklist mirroring the code-review hardening areas, and Mermaid diagrams that render on GitHub and Azure DevOps (issue #1).
+
+### Changed
+- `sandhata-planner` agents (Claude Code and Copilot) name both skills and return plans and designs as text instead of writing files.
+- README catalogue and governance list the planning and design skills as mandatory; the model policy lists their tier.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

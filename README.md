@@ -108,6 +108,8 @@ Each guide includes worked examples: reviewing a PR, and making a change followe
 ```
 sandhata-ai-skills/
 ├── skills/                      # THE SKILLS: one folder per skill, each with SKILL.md
+│   ├── sandhata-delivery-planning/ # plans and backlogs, with a plan template in assets/
+│   ├── sandhata-solution-design/ #  design docs, ADRs, review checklist, diagrams
 │   ├── sandhata-python/         #   SKILL.md + references/ + assets/ (the fuller example)
 │   ├── sandhata-promptfoo-evals/ #   evals and red-teaming, with a starter suite in assets/_template/
 │   ├── sandhata-review-before-push/
@@ -143,7 +145,8 @@ sandhata-ai-skills/
 
 | Skill | Area | Owner | What it does |
 |---|---|---|---|
-| Planning: the `sandhata-planner` agent today; a `sandhata-delivery-planning` skill is coming ([#2](https://github.com/sandhata-ai/sandhata-ai-skills/issues/2)) | Planning | AI Practice | Plans non-trivial work on an advanced model: vertical slices of 400 lines or fewer, each with a model tier. `install.sh` installs the agent by default. |
+| [`sandhata-delivery-planning`](skills/sandhata-delivery-planning/SKILL.md) | Planning | AI Practice | Turns a goal, design or gaps list into a living plan: verifiable outcome, vertical-slice tasks with acceptance criteria and definition of done, sequence, sizes, risks, rollout; GitHub issues only when asked. Draft. |
+| [`sandhata-solution-design`](skills/sandhata-solution-design/SKILL.md) | Design | AI Practice | Design docs and ADRs: real options and trade-offs, tenancy, threat model, privacy, failure modes, rollout and rollback, Mermaid diagrams that render on GitHub and Azure DevOps, and a design review checklist. Draft. |
 | [`sandhata-review-before-push`](skills/sandhata-review-before-push/SKILL.md) | Generic coding | AI Practice | Agent-written code is reviewed by a separate reviewer subagent (advanced model), and every finding is fixed before the push |
 | [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | Generic coding | AI Practice | Guardrails for client data, secrets and confidentiality when using AI |
 | [`sandhata-concise`](skills/sandhata-concise/SKILL.md) | Generic coding | AI Practice | Answer first and keep chat short to save tokens, with full prose for commits, PRs, reviews, docs and security warnings. This is Sandhata's equivalent of Caveman ([why](docs/model-policy.md#concise-output)). |
@@ -162,7 +165,7 @@ Recommended install, the mandatory set plus your stack (`--mandatory` needs `pyt
 ~/sandhata-ai-skills/scripts/install.sh --tool all --scope user --mandatory --skill sandhata-python
 ```
 
-The Claude Code plugin installs every skill. Optional skills cost nothing until a task matches them. The planner agent is installed for Claude Code and Copilot. In Codex and Cursor, plan on the advanced tier yourself until the planning skill ships.
+The Claude Code plugin installs every skill. Optional skills cost nothing until a task matches them. For Claude Code and Copilot, `install.sh` also installs the `sandhata-planner` agent (read-only: enforced by tool restrictions in Claude Code, by instruction in Copilot), which runs planning and design on an advanced model. In Codex and Cursor, pick the most capable model before planning or designing.
 
 Keep this table up to date in every PR that adds or changes a skill.
 

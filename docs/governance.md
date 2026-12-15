@@ -5,7 +5,7 @@
 This repo is the **single source of truth** for AI skills recommended across Sandhata. A skill in `skills/` with `metadata.status: approved` is an organisation standard. Teams should use it rather than keep their own variant.
 
 **Adoption.** Each skill declares `metadata.adoption`:
-- `mandatory`: every Sandhata engineer installs it, whatever their stack. This covers planning, generic coding (practices that apply in any language) and review. Only the AI Practice can make a skill mandatory.
+- `mandatory`: every Sandhata engineer installs it, whatever their stack. This covers planning and design, generic coding (practices that apply in any language) and review. Only the AI Practice can make a skill mandatory.
 - `optional`: install it if you work on that stack. All language- and framework-specific skills are optional.
 
 ## Roles

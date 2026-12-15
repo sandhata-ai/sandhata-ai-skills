@@ -90,7 +90,7 @@ if [[ $MANDATORY -eq 1 ]]; then
     [[ $dup -eq 1 ]] || SKILLS+=("$name")
   done <<< "$mandatory_list"
   if [[ $AGENTS -eq 0 ]]; then
-    echo "  note: --no-agents skips sandhata-planner, which covers mandatory planning" >&2
+    echo "  note: --no-agents skips the sandhata-planner agent (planning and design still install as skills)" >&2
   fi
 elif [[ ${#SKILLS[@]} -eq 0 ]]; then
   for d in "$SKILLS_SRC"/*/; do SKILLS+=("$(basename "$d")"); done
