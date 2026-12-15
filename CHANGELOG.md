@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.7.0] - 2026-12-15
+
+### Added
+- `sandhata-promptfoo-evals` 0.1.0 (optional, advanced tier, draft): writing, running and reviewing promptfoo eval suites and red-team runs. Deterministic assertions first, calibrated model graders, synthetic data only, keys from the environment, sharing off (`PROMPTFOO_DISABLE_SHARING`, `sharing: false`, `--no-share`), telemetry and remote generation off, pinned promptfoo, CI release gates and a PR results summary. References for assertions, red-teaming, CI and release gates, and datasets, plus a starter suite with a grader calibration config. Based on promptfoo's agent-skill guidance (issue #3).
+
 ## [0.6.0] - 2026-12-15
 
 ### Changed

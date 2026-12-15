@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+# Starter suite: copy this folder to evals/<app>/<suite>/ and replace every TODO.
+# Run: npx promptfoo@<x.y.z> eval -c evals/<app>/<suite>/promptfooconfig.yaml --no-share --no-cache
+description: "TODO: what this suite checks, in one line"
+sharing: false   # never upload results; also set PROMPTFOO_DISABLE_SHARING=true
+
+prompts:
+  # Point at the prompt the app really uses, so the eval tracks the code.
+  - file://prompts/main.txt
+
+providers:
+  - id: openai:chat:TODO-model-version   # pin the exact model version
+    config:
+      temperature: 0
+      apiKey: '{{env.OPENAI_API_KEY}}'   # from the environment, never a literal
+
+defaultTest:
+  options:
+    provider: openai:chat:TODO-grader-model   # explicit grader for model-graded checks
+  assert:
+    - type: latency
+      threshold: 5000          # ms, maximum; errors on cached results, so run with --no-cache
+    - type: not-icontains
+      value: "TODO-system-prompt-marker"   # must never leak the system prompt
+
+# Tests live in files, so share assertions via defaultTest (assertionTemplates/$ref don't reach them).
+tests: file://tests/*.yaml

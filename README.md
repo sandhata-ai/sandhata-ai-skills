@@ -109,6 +109,7 @@ Each guide includes worked examples: reviewing a PR, and making a change followe
 sandhata-ai-skills/
 ├── skills/                      # THE SKILLS: one folder per skill, each with SKILL.md
 │   ├── sandhata-python/         #   SKILL.md + references/ + assets/ (the fuller example)
+│   ├── sandhata-promptfoo-evals/ #   evals and red-teaming, with a starter suite in assets/_template/
 │   ├── sandhata-review-before-push/
 │   ├── sandhata-code-review/
 │   └── sandhata-secure-ai-usage/
@@ -153,6 +154,7 @@ sandhata-ai-skills/
 | Skill | Stack | Owner | What it does |
 |---|---|---|---|
 | [`sandhata-python`](skills/sandhata-python/SKILL.md) | Python | AI Practice | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
+| [`sandhata-promptfoo-evals`](skills/sandhata-promptfoo-evals/SKILL.md) | LLM apps and agents | AI Practice | promptfoo eval suites and red-teaming: deterministic assertions first, calibrated graders, synthetic data, pinned promptfoo, CI release gates. Advanced tier for designing suites. |
 
 Recommended install, the mandatory set plus your stack (`--mandatory` needs `python3`):
 

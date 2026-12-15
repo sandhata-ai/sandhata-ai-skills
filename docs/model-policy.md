@@ -26,7 +26,7 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
 | Planning skill ([#2](https://github.com/sandhata-ai/sandhata-ai-skills/issues/2)) | advanced | |
 | Design skill ([#1](https://github.com/sandhata-ai/sandhata-ai-skills/issues/1)) | advanced | |
-| promptfoo evals skill ([#3](https://github.com/sandhata-ai/sandhata-ai-skills/issues/3)) | advanced to design suites, standard to run them | |
+| `sandhata-promptfoo-evals` | advanced to design suites, standard to run them | Pins `model: opus`, so running it by name in Claude Code uses Opus. Run an existing suite on a standard model. |
 
 ## How each tool applies the policy
 

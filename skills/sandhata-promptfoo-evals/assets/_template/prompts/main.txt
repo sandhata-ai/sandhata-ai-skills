@@ -1,0 +1,4 @@
+TODO: replace this file with a file:// link to the app's real prompt, or keep a copy only
+if the app has no prompt file. Variables use double braces, for example:
+
+You are the booking assistant for {{clinic_name}}. The caller says: {{message}}
