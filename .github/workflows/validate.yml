@@ -1,0 +1,21 @@
+name: Validate skills
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate skills and manifests
+        run: python3 scripts/validate_skills.py
+      - name: Check install script (dry run)
+        run: |
+          mkdir -p /tmp/target
+          bash scripts/install.sh --tool all --scope project --target /tmp/target --dry-run

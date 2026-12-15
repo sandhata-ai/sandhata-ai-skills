@@ -1,0 +1,17 @@
+{
+  "name": "sandhata-ai-skills",
+  "owner": {
+    "name": "Sandhata AI Practice"
+  },
+  "metadata": {
+    "description": "Sandhata organisation-wide AI skills marketplace."
+  },
+  "plugins": [
+    {
+      "name": "sandhata-skills",
+      "source": "./",
+      "description": "All Sandhata organisation-standard skills.",
+      "version": "0.1.0"
+    }
+  ]
+}

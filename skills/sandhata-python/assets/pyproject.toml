@@ -1,0 +1,36 @@
+# Sandhata starting pyproject.toml for a NEW Python library.
+# Replace every <placeholder>. For a deployable service, also see references/project-setup.md.
+
+[project]
+name = "<package-name>"
+version = "0.1.0"
+description = "<one line>"
+readme = "README.md"
+requires-python = ">=3.11"          # the oldest version you actually test
+license = "<SPDX id, or remove for internal>"
+dependencies = []                   # keep runtime dependencies minimal
+
+[project.optional-dependencies]
+# Framework integrations go behind extras so users install only what they use.
+# langchain = ["langchain-core>=0.3"]
+
+[project.scripts]
+# <cli-name> = "<package_name>.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["<package_name>"]
+branch = true

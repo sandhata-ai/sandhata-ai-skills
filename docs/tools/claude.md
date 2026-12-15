@@ -1,0 +1,52 @@
+# Using Sandhata skills with Claude
+
+## Claude Code (CLI, desktop app, VS Code / JetBrains)
+
+### Option A: plugin marketplace (recommended)
+
+This repo is a Claude Code plugin marketplace. Run these inside Claude Code:
+
+```
+/plugin marketplace add sandhata-ai/sandhata-ai-skills
+/plugin install sandhata-skills@sandhata-ai-skills
+```
+
+- To update: `/plugin marketplace update sandhata-ai-skills`
+- Plugin skills are namespaced, for example `sandhata-skills:sandhata-code-review`.
+- The repo is private, so your git credentials (`gh auth login` or SSH) need access to the `sandhata-ai` org.
+
+**Roll it out to a whole project** by committing this to the project's `.claude/settings.json`, so teammates are prompted to install it:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "sandhata-ai-skills": {
+      "source": { "source": "github", "repo": "sandhata-ai/sandhata-ai-skills" }
+    }
+  },
+  "enabledPlugins": {
+    "sandhata-skills@sandhata-ai-skills": true
+  }
+}
+```
+
+### Option B: install script
+
+```bash
+scripts/install.sh --tool claude --scope user                        # ~/.claude/skills (symlinks)
+scripts/install.sh --tool claude --scope project --target <repo>     # <repo>/.claude/skills (copies)
+```
+
+### Check that it works
+
+Run `/skills` in Claude Code to list the loaded skills. Then try a prompt that should trigger one, for example *"review my staged changes"*.
+
+## Claude.ai and the Claude app (Pro, Team, Enterprise)
+
+1. Run `scripts/package_skills.sh` to create `dist/<skill>.zip`.
+2. Upload the zip in **Settings → Capabilities → Skills**. Code execution must be enabled.
+3. **Team or Enterprise:** an org owner can provision skills for the whole organisation from the admin settings, so nobody has to upload them one by one. Ask the AI Practice.
+
+## Claude API / Agent SDK
+
+Skills can be uploaded through the Skills API, or placed in `.claude/skills` for Agent SDK projects. See the Anthropic docs, and talk to the AI Practice before you use skills in a client-facing product.
