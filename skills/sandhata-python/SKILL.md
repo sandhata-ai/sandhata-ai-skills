@@ -12,6 +12,7 @@ metadata:
   version: 0.4.0
   status: draft
   model-tier: adaptive
+  adoption: optional
 ---
 
 # Sandhata Python standard

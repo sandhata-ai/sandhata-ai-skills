@@ -7,3 +7,5 @@
 # TODO(AI Practice): set `model` to the organisation's standard OpenAI model.
 model = "REPLACE-WITH-STANDARD-MODEL"
 model_reasoning_effort = "medium"
+# Concise output (docs/model-policy.md#concise-output). GPT-5-family models only.
+model_verbosity = "low"

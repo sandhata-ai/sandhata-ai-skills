@@ -9,6 +9,7 @@ metadata:
   version: 0.1.0
   status: draft
   model-tier: standard         # advanced | standard | light | adaptive (see docs/model-policy.md)
+  adoption: optional           # mandatory (everyone, AI Practice approval) | optional (by stack)
 # Optional, Claude Code only (applies when the skill is run by name). Other tools ignore these:
 # model: opus                  # set for advanced-tier skills
 # effort: high

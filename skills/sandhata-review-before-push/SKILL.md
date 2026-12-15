@@ -12,6 +12,7 @@ metadata:
   version: 0.1.0
   status: draft
   model-tier: adaptive
+  adoption: mandatory
 ---
 
 # Review before push

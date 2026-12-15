@@ -7,3 +7,5 @@
 # TODO(AI Practice): set `model` to the most capable OpenAI model the organisation licenses.
 model = "REPLACE-WITH-ADVANCED-MODEL"
 model_reasoning_effort = "high"   # use "xhigh" for security reviews and large plans
+# Concise output (docs/model-policy.md#concise-output). GPT-5-family models only.
+model_verbosity = "low"

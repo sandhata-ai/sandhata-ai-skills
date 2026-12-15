@@ -16,6 +16,7 @@ metadata:
   version: 0.3.1
   status: draft
   model-tier: advanced
+  adoption: mandatory
 ---
 
 # Sandhata code review

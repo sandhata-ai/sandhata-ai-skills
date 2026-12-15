@@ -12,6 +12,7 @@ metadata:
   version: 0.1.1
   status: draft
   model-tier: adaptive
+  adoption: mandatory
 ---
 
 # Secure AI usage at Sandhata

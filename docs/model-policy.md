@@ -56,6 +56,32 @@ Use subagents elsewhere where they help: a **planner** subagent (advanced) for n
 
 Where a tool has no subagents (Cursor, the web apps), run the reviewer as a **separate chat on the most capable model** and paste the findings back.
 
+## Concise output
+
+Short answers save output tokens and reading time. Sandhata makes this **mandatory** with its own skill plus each tool's built-in setting, rather than a third-party plugin:
+
+| Tool | Setting (in addition to the `sandhata-concise` skill) |
+|---|---|
+| Claude Code | `"outputStyle": "Concise"` in `~/.claude/settings.json` (merge in `configs/claude/settings.concise.json`), or `/config` → Output style → Concise. Admins can push it through managed settings. |
+| OpenAI Codex | `model_verbosity = "low"` in `~/.codex/config.toml` or the Sandhata profiles. It applies to GPT-5-family models only. |
+| Cursor | A team or project rule with `alwaysApply: true` pointing to `sandhata-concise` |
+| GitHub Copilot | One line in `.github/copilot-instructions.md`: "Follow the sandhata-concise skill." |
+
+**Why not Caveman?** [Caveman](https://github.com/JuliusBrussee/caveman) is a popular terse-output skill. We reviewed v5.1.0 (Apache-2.0) and don't make it mandatory:
+- **Small saving.** Its own published numbers (median of 10 runs, measured on its 3.1.0 rules) show `/caveman` uses about 3% fewer output tokens than a plain "answer concisely" instruction. Output is a small share of agent cost, and some users measured no net saving or a loss.
+- **More than a prompt.** The plugin runs Node hooks on every prompt and at session end (reading the transcript). The headline install (`npx @caveman-ai/cli`) puts a local proxy in front of all model traffic and enables telemetry by default.
+- **Conflicts with our review standard.** `/caveman-review` writes one-line comments, but `sandhata-code-review` requires a scenario and a fix for each finding. Also, `/caveman-commit` defaults to subject-only commits and omits AI attribution unless a repo rule requires it.
+- **Supply chain.** It has a single maintainer and ships releases days apart (v4.2.0, v5.0.0 and v5.1.0 within nine days).
+
+Individuals may still **pilot** it with the skill only, pinned to a reviewed tag. The `npx skills add` route installs the default branch, so copy the skill from the tag instead:
+
+```bash
+git clone --depth 1 --branch v5.1.0 https://github.com/JuliusBrussee/caveman /tmp/caveman
+cp -R /tmp/caveman/skills/caveman ~/.claude/skills/   # or ~/.agents/skills, ~/.cursor/skills, ~/.copilot/skills
+```
+
+Avoid the CLI and proxy, the `curl | bash` installer, Caveman Cloud and `/caveman-commit` / `/caveman-review`. Never use it with client data routed through its cloud features.
+
 ## Token budgets (recommendations, not hard limits)
 
 We **don't set a hard token cap per operation**. The tools can't enforce one consistently. Where a cap does exist (an API `max_tokens`, a turn limit), hitting it cuts the work off part-way, and a review that stops half-way is worse than no review, because it looks complete. Keep cost under control with the levers below instead.

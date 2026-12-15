@@ -2,6 +2,20 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.5.0] - 2026-12-15
+
+### Added
+- Skill adoption levels (`metadata.adoption`), enforced by the validator:
+  - Mandatory for everyone: planning (the `sandhata-planner` agent until the planning skill ships), generic coding (`sandhata-review-before-push`, `sandhata-secure-ai-usage`, `sandhata-concise`) and review (`sandhata-code-review`).
+  - Optional: language-specific skills (`sandhata-python`).
+- `install.sh --mandatory` installs only the mandatory set. Add `--skill` for your stack.
+- `sandhata-concise` 0.1.0 (mandatory): answer first and keep chat short, with full prose for anything persisted and for safety. This is Sandhata's equivalent of Caveman.
+- Per-tool concise settings: Claude `outputStyle: Concise` (`configs/claude/settings.concise.json`) and Codex `model_verbosity = "low"` in the Sandhata profiles.
+- `docs/model-policy.md`: why Caveman is a pilot-only option, not mandatory.
+
+### Changed
+- README: the "v0.1 skeleton" status note is replaced by the mandatory and optional guidance, and the catalogue is split into those two groups.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

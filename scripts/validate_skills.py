@@ -33,6 +33,7 @@ ALLOWED_TOP_LEVEL = {
     "effort",
 }
 MODEL_TIERS = {"advanced", "standard", "light", "adaptive"}
+ADOPTIONS = {"mandatory", "optional"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 MODEL_ALIASES = {"opus", "fable", "sonnet", "haiku", "inherit"}
 ADVANCED_MODELS = {"opus", "fable"}
@@ -138,6 +139,10 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
             errors.append(f"{p}: metadata.version must be semver (e.g. 0.1.0)")
         if not _one_of(meta.get("status"), STATUSES):
             errors.append(f"{p}: metadata.status must be one of {sorted(STATUSES)}")
+        if not _one_of(meta.get("adoption"), ADOPTIONS):
+            errors.append(
+                f"{p}: metadata.adoption must be one of {sorted(ADOPTIONS)} (docs/governance.md)"
+            )
         tier = meta.get("model-tier")
         if not _one_of(tier, MODEL_TIERS):
             errors.append(
@@ -203,7 +208,33 @@ def validate_manifests() -> list[str]:
     return errors
 
 
+def list_adoption(skills_dir: Path, level: str) -> list[str]:
+    """Names of skills whose frontmatter has metadata.adoption == level (for install.sh)."""
+    names = []
+    for d in sorted(d for d in skills_dir.iterdir() if d.is_dir()):
+        md = d / "SKILL.md"
+        if not md.is_file():
+            continue
+        fm, err = parse_frontmatter(md.read_text(encoding="utf-8"))
+        meta = fm.get("metadata") if not err else None
+        if isinstance(meta, dict) and meta.get("adoption") == level:
+            names.append(d.name)
+    return names
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--list-adoption":
+        args = sys.argv[2:]
+        usage = f"usage: validate_skills.py --list-adoption {{{'|'.join(sorted(ADOPTIONS))}}} [skills_dir]"
+        if not 1 <= len(args) <= 2 or args[0] not in ADOPTIONS:
+            print(usage, file=sys.stderr)
+            return 2
+        skills_dir = Path(args[1]) if len(args) == 2 else ROOT / "skills"
+        if not skills_dir.is_dir():
+            print(f"not a directory: {skills_dir}\n{usage}", file=sys.stderr)
+            return 2
+        print("\n".join(list_adoption(skills_dir, args[0])))
+        return 0
     skills_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "skills"
     skill_dirs = sorted(d for d in skills_dir.iterdir() if d.is_dir())
     all_errors = validate_manifests()

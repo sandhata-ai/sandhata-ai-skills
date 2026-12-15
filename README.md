@@ -13,7 +13,7 @@ All skills here use the open **Agent Skills** format, so one skill works in ever
 | **Cursor** | Cursor agent | Install script (`.cursor/skills`, or the shared `.claude/skills`) |
 | **GitHub Copilot** | Copilot CLI, cloud/coding agent, VS Code agent mode | Install script (`.github/skills`, `~/.copilot/skills`) |
 
-> **Status:** v0.1 skeleton. The starter skills are examples to show the structure. Each owning practice must review and complete them before they count as standards.
+> **Mandatory for everyone at Sandhata:** the planning, generic coding and review skills (see the [catalogue](#skill-catalogue)). Install them whatever your stack. **Language-specific skills are optional**: add the ones for the stack you work on.
 
 ---
 
@@ -138,12 +138,29 @@ sandhata-ai-skills/
 
 ### Skill catalogue
 
-| Skill | Owner | Status | What it does |
+**Mandatory: everyone at Sandhata installs these.**
+
+| Skill | Area | Owner | What it does |
 |---|---|---|---|
-| [`sandhata-python`](skills/sandhata-python/SKILL.md) | AI Practice | Draft | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
-| [`sandhata-review-before-push`](skills/sandhata-review-before-push/SKILL.md) | AI Practice | Draft | Agent-written code is reviewed by a separate reviewer subagent (advanced model) and every finding is fixed before the push |
-| [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | AI Practice | Draft | Adversarial PR review: a short verdict summary plus inline comments, 100% coverage gate, secret and `.env` checks, Sandhata hardening checklist |
-| [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | AI Practice | Draft | Guardrails for client data, secrets and confidentiality when using AI |
+| Planning: the `sandhata-planner` agent today; a `sandhata-delivery-planning` skill is coming ([#2](https://github.com/sandhata-ai/sandhata-ai-skills/issues/2)) | Planning | AI Practice | Plans non-trivial work on an advanced model: vertical slices of 400 lines or fewer, each with a model tier. `install.sh` installs the agent by default. |
+| [`sandhata-review-before-push`](skills/sandhata-review-before-push/SKILL.md) | Generic coding | AI Practice | Agent-written code is reviewed by a separate reviewer subagent (advanced model), and every finding is fixed before the push |
+| [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | Generic coding | AI Practice | Guardrails for client data, secrets and confidentiality when using AI |
+| [`sandhata-concise`](skills/sandhata-concise/SKILL.md) | Generic coding | AI Practice | Answer first and keep chat short to save tokens, with full prose for commits, PRs, reviews, docs and security warnings. This is Sandhata's equivalent of Caveman ([why](docs/model-policy.md#concise-output)). |
+| [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | Review | AI Practice | Adversarial PR review: a short verdict summary plus inline comments, 100% coverage gate, secret and `.env` checks, Sandhata hardening checklist |
+
+**Optional: install the ones for the stack you work on.**
+
+| Skill | Stack | Owner | What it does |
+|---|---|---|---|
+| [`sandhata-python`](skills/sandhata-python/SKILL.md) | Python | AI Practice | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
+
+Recommended install, the mandatory set plus your stack (`--mandatory` needs `python3`):
+
+```bash
+~/sandhata-ai-skills/scripts/install.sh --tool all --scope user --mandatory --skill sandhata-python
+```
+
+The Claude Code plugin installs every skill. Optional skills cost nothing until a task matches them. The planner agent is installed for Claude Code and Copilot. In Codex and Cursor, plan on the advanced tier yourself until the planning skill ships.
 
 Keep this table up to date in every PR that adds or changes a skill.
 

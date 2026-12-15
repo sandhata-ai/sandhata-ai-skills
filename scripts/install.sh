@@ -4,12 +4,13 @@
 # Usage:
 #   scripts/install.sh --tool <claude|codex|cursor|copilot|all> --scope <user|project|custom>
 #                      [--target <dir>] [--skill <name>]... [--copy|--link] [--dry-run]
-#                      [--no-agents] [--force] [--hooks]
+#                      [--mandatory] [--no-agents] [--force] [--hooks]
 #
 #   --scope user     install into your home directory (default: symlinks, so `git pull` updates)
 #   --scope project  install into a repo given by --target (default: copies, so you can commit them)
 #   --scope custom   install into exactly the directory given by --target
 #   --skill NAME     install only this skill (repeatable); default is all skills
+#   --mandatory      install only the mandatory skills (adoption: mandatory; needs python3); add --skill for your stack
 #   --no-agents      skip the model-policy agents (sandhata-reviewer, -planner, -implementer)
 #   --hooks          also install the recommended hooks (project scope only; docs/hooks.md)
 #   --force          replace installed agent files even if you edited them (drops a customised `model:`)
@@ -22,7 +23,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_SRC="$REPO_ROOT/skills"
 
-TOOL=""; SCOPE=""; TARGET=""; MODE=""; DRY_RUN=0; AGENTS=1; FORCE=0; HOOKS=0; SKILLS=()
+TOOL=""; SCOPE=""; TARGET=""; MODE=""; DRY_RUN=0; AGENTS=1; FORCE=0; HOOKS=0; MANDATORY=0; SKILLS=()
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
@@ -38,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --no-agents) AGENTS=0; shift ;;
     --force)   FORCE=1; shift ;;
     --hooks)   HOOKS=1; shift ;;
+    --mandatory) MANDATORY=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "Unknown option: $1" >&2; usage ;;
   esac
@@ -77,9 +79,24 @@ dests_for() {
   esac
 }
 
-if [[ ${#SKILLS[@]} -eq 0 ]]; then
+if [[ $MANDATORY -eq 1 ]]; then
+  # Mandatory skills (read with the validator's frontmatter parser) plus any --skill given.
+  mandatory_list="$(python3 "$REPO_ROOT/scripts/validate_skills.py" --list-adoption mandatory "$SKILLS_SRC")" \
+    || { echo "Could not list the mandatory skills (--mandatory needs python3 3.9+)" >&2; exit 1; }
+  while IFS= read -r name; do
+    [[ -n "$name" ]] || continue
+    dup=0
+    for s in ${SKILLS[@]+"${SKILLS[@]}"}; do [[ "$s" == "$name" ]] && dup=1; done
+    [[ $dup -eq 1 ]] || SKILLS+=("$name")
+  done <<< "$mandatory_list"
+  if [[ $AGENTS -eq 0 ]]; then
+    echo "  note: --no-agents skips sandhata-planner, which covers mandatory planning" >&2
+  fi
+elif [[ ${#SKILLS[@]} -eq 0 ]]; then
   for d in "$SKILLS_SRC"/*/; do SKILLS+=("$(basename "$d")"); done
 fi
+
+[[ ${#SKILLS[@]} -gt 0 ]] || { echo "No skills selected" >&2; exit 1; }
 
 run() { if [[ $DRY_RUN -eq 1 ]]; then echo "[dry-run] $*"; else "$@"; fi; }
 

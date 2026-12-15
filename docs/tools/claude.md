@@ -39,6 +39,10 @@ The plugin, and `install.sh --tool claude`, also install three agents that pin a
 
 Run a review with `/sandhata-code-review` (it switches to Opus for that turn), or ask Claude to use the `sandhata-reviewer` agent. For everyday sessions, `/model opusplan` plans on Opus and implements on Sonnet.
 
+### Concise output
+
+`sandhata-concise` is mandatory. Also turn on the built-in Concise output style: merge `configs/claude/settings.concise.json` (`"outputStyle": "Concise"`) into `~/.claude/settings.json`, or choose it in `/config` → Output style.
+
 ### Option B: install script
 
 ```bash
