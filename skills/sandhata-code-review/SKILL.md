@@ -9,10 +9,13 @@ description: >-
   validation, errors, logging, timeouts, containers, AI guardrails). Use when the
   user asks to review code, a PR, an MR or a diff, check changes before merging,
   or asks "is this ready to merge?". Not for writing new features.
+model: opus
+effort: high
 metadata:
   owner: ai-practice
-  version: 0.2.0
+  version: 0.3.1
   status: draft
+  model-tier: advanced
 ---
 
 # Sandhata code review
@@ -25,6 +28,14 @@ metadata:
 4. **Unit test coverage must be 100%.** Anything below 100% is flagged, both on the changed lines and for the package total. Uncovered changed lines get inline comments.
 5. **No hard-coded secrets.** API keys, tokens, passwords, private keys and connection strings with credentials in any added line (code, config, prompts, scripts, docs, tests) are a **BLOCKER**.
 6. **No committed secret files.** `.env` and `.env.*` (except `.env.example`, `.env.sample` and `.env.template` that hold placeholders only), key and certificate files, service-account JSON, `*.tfstate` and similar are a **BLOCKER**.
+7. **Reviews run on an advanced model** (Claude Opus or Fable, or the organisation's most capable OpenAI model) at high effort. See "Model" below.
+
+## Model
+
+This skill's tier is **advanced** (`docs/model-policy.md` in the skills repo).
+- If you aren't running on an advanced model and your tool can hand work to an agent with a chosen model, give the whole review to the `sandhata-reviewer` agent, or another agent on an advanced model, and relay its result.
+- If you can't, do the review anyway, and **start the summary comment with the model you ran on**, for example `(Reviewed on a standard-tier model; re-run on an advanced model before merging.)`. Treat that review as preliminary: it may point out problems, but it never approves.
+- Size check: if the PR changes more than about **400 lines** (excluding lockfiles and generated files), say so in the summary and recommend splitting it. Review it anyway, but list which areas got the deepest attention.
 
 ## Steps
 
@@ -89,6 +100,8 @@ Severity levels:
 - **MAJOR**: likely bug, missing timeout or error handling, a reliability risk under load, a missing test for a behaviour, missing docs or config entries.
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
+
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 

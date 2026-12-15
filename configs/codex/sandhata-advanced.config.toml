@@ -1,0 +1,9 @@
+# Sandhata model policy: ADVANCED tier for OpenAI Codex (planning, design, reviews, risky changes).
+#
+# Install: cp configs/codex/sandhata-advanced.config.toml ~/.codex/
+# Use:     codex --profile sandhata-advanced
+# Needs Codex 0.134 or later (profile files). Profiles aren't supported in the IDE extension yet.
+#
+# TODO(AI Practice): set `model` to the most capable OpenAI model the organisation licenses.
+model = "REPLACE-WITH-ADVANCED-MODEL"
+model_reasoning_effort = "high"   # use "xhigh" for security reviews and large plans

@@ -2,6 +2,39 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.3.0] - 2026-12-15
+
+### Added
+- `docs/model-policy.md`: advanced, standard and light model tiers for planning, design, review and coding. Covers how each tool applies them (Claude Code, Copilot, Codex, Cursor, web apps), the subagent review-before-push loop, and token budgets as recommendations rather than hard caps.
+- `sandhata-review-before-push` 0.1.0 (draft): before an agent pushes code it wrote, a reviewer subagent on a different, preferably advanced, model reviews the diff. The author fixes every BLOCKER and MAJOR, repeats for up to 3 rounds, and records the review in the PR.
+- Model-pinning agents:
+  - `agents/` for Claude Code: `sandhata-reviewer` and `sandhata-planner` on Opus, `sandhata-implementer` on Sonnet.
+  - `configs/copilot/agents/`: the same three agents for Copilot.
+  - `configs/codex/`: `sandhata-advanced` and `sandhata-standard` profiles.
+- `install.sh` installs the agents:
+  - Claude: `.claude/agents`.
+  - Copilot: `.github/agents` (project) or `~/.copilot/agents` (user), always as copies so you can set `model:`.
+  - A re-run upgrades agents you haven't touched, keeps your customised `model:` line, and keeps files with other local edits unless you pass `--force`. Install hashes are recorded in `.sandhata-agents.sha256`. `--no-agents` skips the agents.
+- Step-by-step usage guides for Codex, Cursor and GitHub Copilot / VS Code (`docs/tools/`): installing, checking the skills loaded, calling a skill explicitly, choosing the model tier, worked examples and troubleshooting. Also a quick-reference table in the README.
+- `tests/test_validate_skills.py`: tests for the validator's model-tier, `model` and `effort` rules.
+
+### Changed
+- Every skill declares `metadata.model-tier`.
+- The validator enforces the tier, checks `model` (an alias or a `claude-…` ID) and `effort`, and requires advanced-tier skills to set `model` (opus or fable), `effort` (high or above) and a `## Model` section.
+- `sandhata-code-review` 0.3.1:
+  - Advanced tier (`model: opus`, `effort: high`).
+  - Hands the review to `sandhata-reviewer` when it isn't on an advanced model, or marks the review preliminary.
+  - Recommends splitting PRs over about 400 changed lines.
+  - Reports findings back to the calling agent during a pre-push review.
+- `sandhata-python` 0.4.0: adaptive tier, with rules for when to escalate. The independent pre-push review is now part of the workflow and the definition of done.
+- `sandhata-secure-ai-usage` 0.1.1: adaptive tier.
+- Agents: `sandhata-implementer` must run the pre-push review loop, and `sandhata-reviewer` reports back to the calling agent.
+
+### Fixed
+- `install.sh` exits non-zero on an invalid `--tool`.
+- `--help` no longer prints script code.
+- `--scope custom` says the agents were skipped.
+
 ## [0.2.0] - 2026-12-15
 
 ### Changed

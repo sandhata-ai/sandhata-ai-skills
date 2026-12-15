@@ -30,6 +30,15 @@ This repo is a Claude Code plugin marketplace. Run these inside Claude Code:
 }
 ```
 
+### Model tiers
+
+The plugin, and `install.sh --tool claude`, also install three agents that pin a model ([model policy](../model-policy.md)):
+- `sandhata-reviewer` (Opus, high effort): all reviews
+- `sandhata-planner` (Opus, high effort): planning and design
+- `sandhata-implementer` (Sonnet, medium effort): routine, well-specified changes
+
+Run a review with `/sandhata-code-review` (it switches to Opus for that turn), or ask Claude to use the `sandhata-reviewer` agent. For everyday sessions, `/model opusplan` plans on Opus and implements on Sonnet.
+
 ### Option B: install script
 
 ```bash

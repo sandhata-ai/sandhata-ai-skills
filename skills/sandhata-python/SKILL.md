@@ -9,13 +9,21 @@ description: >-
   reviewing Python changes. Not for notebooks-only data exploration.
 metadata:
   owner: ai-practice
-  version: 0.2.0
+  version: 0.4.0
   status: draft
+  model-tier: adaptive
 ---
 
 # Sandhata Python standard
 
 This standard comes from the conventions in Sandhata's reference codebases (Sandhata's reference codebases) and established community practice. `references/sources.md` lists what came from where.
+
+## Model
+
+This skill's tier is **adaptive** (`docs/model-policy.md` in the skills repo):
+- **Advanced model** (Claude Opus or Fable, or the organisation's most capable OpenAI model) for designing or planning a change, anything touching auth, tenancy, secrets, money, migrations or concurrency, debugging failures that aren't obvious, and multi-module refactors.
+- **Standard model** (Claude Sonnet or equivalent) for well-specified changes with a clear plan: implementing a defined behaviour, writing its tests, docs, config and dependency bumps.
+- If a routine task turns out to touch one of the advanced areas, stop and say so. Hand it to an advanced-model agent (`sandhata-planner` to re-plan) if your tool allows, or ask the user to switch models.
 
 ## Rule zero: the repository wins
 
@@ -70,7 +78,8 @@ Run the repo's own commands (`make lint test APP=…`, `uv run pytest`, …) rat
    uv run pytest -q
    ```
 5. **Update the docs in the same change.** That covers the package README or ARCHITECTURE when behaviour, endpoints, configuration or structure change, `.env.example` for new variables, and the CHANGELOG where the repo keeps one.
-6. **Self-review** against the definition of done below before you say the work is finished.
+6. **Self-review** against the definition of done below.
+7. **Independent review before push.** Follow the `sandhata-review-before-push` skill: a reviewer subagent on a different (preferably advanced) model reviews your diff. Fix every BLOCKER and MAJOR, repeat until clean, then commit and push with the review recorded in the PR.
 
 ## Definition of done (Python change)
 
@@ -82,6 +91,7 @@ Run the repo's own commands (`make lint test APP=…`, `uv run pytest`, …) rat
 - [ ] New environment variables are in `.env.example` and the deploy config, and new secrets are in the secret manager
 - [ ] Dependencies are pinned, and the lockfile change is reviewed
 - [ ] Docs and changelog updated
+- [ ] Independent pre-push review by a reviewer subagent is clean and recorded in the PR
 
 ## References: read when needed
 

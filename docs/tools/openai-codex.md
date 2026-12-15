@@ -1,6 +1,6 @@
-# Using Sandhata skills with OpenAI (Codex and ChatGPT)
+# Using Sandhata skills with OpenAI Codex (and ChatGPT)
 
-## Codex (CLI, IDE extension, cloud)
+## 1. Install the skills
 
 Codex discovers skills in these locations:
 
@@ -10,39 +10,103 @@ Codex discovers skills in these locations:
 | User | `~/.agents/skills/` |
 | Admin (machine-wide) | `/etc/codex/skills/` |
 
-Older Codex releases used `~/.codex/skills` and `.codex/skills`. If you're on an old version, upgrade, or copy the skills there too.
-
-### Install
-
 ```bash
-scripts/install.sh --tool codex --scope user                        # ~/.agents/skills (symlinks)
-scripts/install.sh --tool codex --scope project --target <repo>     # <repo>/.agents/skills (copies)
+git clone https://github.com/sandhata-ai/sandhata-ai-skills.git ~/sandhata-ai-skills
+
+# Just for you, in every repo (symlinks: `git pull` in the clone updates them)
+~/sandhata-ai-skills/scripts/install.sh --tool codex --scope user
+
+# For a whole team: copy into a repo and commit the result
+~/sandhata-ai-skills/scripts/install.sh --tool codex --scope project --target /path/to/repo
+git -C /path/to/repo add .agents/skills && git -C /path/to/repo commit -m "chore: add Sandhata skills"
+
+# Shared build machines or devboxes (admin)
+sudo ~/sandhata-ai-skills/scripts/install.sh --tool codex --scope custom --target /etc/codex/skills
 ```
 
-For shared build machines or devboxes, an admin can install machine-wide:
+Older Codex releases read `~/.codex/skills` and `.codex/skills` instead. Upgrade Codex if the skills don't show up.
+
+## 2. Set up the model tiers (one-off)
+
+The Sandhata [model policy](../model-policy.md) uses an advanced model for planning and reviews, and a standard model for routine changes. Codex applies this through profiles (Codex 0.134 or later, CLI only):
 
 ```bash
-sudo scripts/install.sh --tool codex --scope custom --target /etc/codex/skills
+cp ~/sandhata-ai-skills/configs/codex/sandhata-*.config.toml ~/.codex/
+# Edit both files and set `model` to the models your organisation licenses.
 ```
 
-### Use it
+## 3. Check the skills are loaded
 
-- Codex picks a skill automatically when your request matches its description.
-- To call one explicitly, mention it with `$`, for example `$sandhata-code-review`, or choose it from the skill picker.
-- To turn a skill off without deleting it, add this to `~/.codex/config.toml`:
-  ```toml
-  [[skills.config]]
-  path = "/Users/<you>/.agents/skills/sandhata-code-review/SKILL.md"
-  enabled = false
-  ```
+Start Codex in your repo and run:
 
-### Repo instructions
+```
+/skills
+```
+
+You should see `sandhata-code-review`, `sandhata-python`, `sandhata-review-before-push` and `sandhata-secure-ai-usage`.
+
+## 4. Use a skill
+
+You can use a skill in two ways:
+
+- **Automatically:** just ask. Codex reads each skill's description and loads the full skill when your request matches it ("review my staged changes", "add a retry to the webhook client").
+- **Explicitly:** mention the skill with `$`, for example `$sandhata-code-review`, or pick it from the `/skills` list. Do this when you want to be sure a skill is used.
+
+### Example: review a pull request (advanced tier)
+
+```bash
+codex --profile sandhata-advanced
+```
+```
+$sandhata-code-review Review PR #123 against origin/dev. Post the verdict summary and inline comments.
+```
+
+Codex runs the secret and coverage gates, does the adversarial pass, and posts one short summary plus inline comments with `gh`.
+
+### Example: make a Python change, then a pre-push review
+
+```bash
+codex --profile sandhata-standard
+```
+```
+$sandhata-python Implement issue #145: add a 10s timeout and retry with backoff to the provider client. Tests to 100% coverage.
+```
+
+When the change is ready, **before pushing**, start a separate reviewer run on the advanced profile (Codex has no built-in subagent with a pinned model, so a second run is the independent reviewer):
+
+```bash
+codex --profile sandhata-advanced
+```
+```
+$sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with $sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub.
+```
+
+Paste the findings into the first session, let it fix them, and repeat until the reviewer reports no BLOCKER or MAJOR findings. Then push, and put the review record in the PR description.
+
+## 5. Turn a skill off (without deleting it)
+
+Add this to `~/.codex/config.toml`:
+
+```toml
+[[skills.config]]
+path = "/Users/<you>/.agents/skills/sandhata-code-review/SKILL.md"
+enabled = false
+```
+
+## 6. Repo instructions
 
 Codex also reads `AGENTS.md` for repo-wide instructions. Keep short, always-true project rules there, and put task know-how in skills.
 
 ## ChatGPT (where skills are enabled for your workspace)
 
-1. Run `scripts/package_skills.sh` to create `dist/<skill>.zip`.
-2. Upload it under the workspace's skills settings. On Business or Enterprise workspaces, an admin can provision it for everyone.
+1. Run `~/sandhata-ai-skills/scripts/package_skills.sh`. It writes `dist/<skill>.zip`.
+2. Upload the zip under the workspace's skills settings. On Business or Enterprise workspaces, an admin can provision it for everyone.
+3. Pick the most capable model in the model selector for planning and review work.
 
-Skills availability in ChatGPT depends on the plan. Check with the AI Practice which workspace we use.
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| A skill isn't listed in `/skills` | Check it's under `.agents/skills/<name>/SKILL.md` (repo) or `~/.agents/skills/` (user), and run `python3 scripts/validate_skills.py` in the skills clone |
+| A skill is listed but never used automatically | Invoke it explicitly with `$<skill-name>`. If the description doesn't match how people ask, open an issue on the skill |
+| `--profile` has no effect | You need Codex 0.134 or later, and the CLI, not the IDE extension |

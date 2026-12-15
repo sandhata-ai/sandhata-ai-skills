@@ -1,0 +1,9 @@
+# Sandhata model policy: STANDARD tier for OpenAI Codex (well-specified, routine changes).
+#
+# Install: cp configs/codex/sandhata-standard.config.toml ~/.codex/
+# Use:     codex --profile sandhata-standard
+# Needs Codex 0.134 or later (profile files). Profiles aren't supported in the IDE extension yet.
+#
+# TODO(AI Practice): set `model` to the organisation's standard OpenAI model.
+model = "REPLACE-WITH-STANDARD-MODEL"
+model_reasoning_effort = "medium"

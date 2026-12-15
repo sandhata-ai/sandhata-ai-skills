@@ -70,11 +70,27 @@ Upload the zip under the app's skills or capabilities settings. On Team and Ente
 
 ---
 
+## Which model to use
+
+Sandhata's [model policy](docs/model-policy.md) applies to planning, design, review and coding alike:
+- **Advanced model** (Claude Opus or Fable, or the most capable OpenAI model) for **planning, design, every code review**, security analysis and complex or risky changes.
+- **Standard model** (Claude Sonnet or equivalent) for well-specified, routine changes.
+- **No hard token caps.** Control cost with the right tier, effort level and PR size (roughly 400 changed lines or fewer). The policy gives typical sizes to calibrate against.
+
+Every skill declares its tier (`metadata.model-tier`). The repo ships agents that pin the model: `sandhata-reviewer` and `sandhata-planner` (advanced) and `sandhata-implementer` (standard), for Claude Code (`agents/`) and Copilot (`configs/copilot/agents/`), plus Codex profiles (`configs/codex/`). `install.sh` installs the agents. In Cursor and the web apps, pick the model yourself.
+
 ## Using a skill
 
-You don't need to do anything special. Ask for the task as you normally would, for example *"review this PR"*, and the assistant picks up the matching skill from its description. You can also call one by name, for example `/sandhata-code-review` in Claude Code or Copilot CLI, or `$sandhata-code-review` in Codex.
+Ask for the task as you normally would, for example *"review this PR"*, and the assistant loads the matching skill from its description. To be sure a skill is used, call it by name:
 
-Run `/skills` in Claude Code or `copilot skill list` in Copilot to see which skills are loaded. Codex and Cursor list them in their skill pickers.
+| Tool | List loaded skills | Call a skill explicitly | Pick the model tier | Step-by-step guide |
+|---|---|---|---|---|
+| Claude Code | `/skills` | `/sandhata-code-review …` | `sandhata-reviewer`, `-planner` or `-implementer` agents; `/model` | [claude.md](docs/tools/claude.md) |
+| OpenAI Codex | `/skills` | `$sandhata-code-review …` | `codex --profile sandhata-advanced` or `sandhata-standard` | [openai-codex.md](docs/tools/openai-codex.md) |
+| Cursor | Settings → Rules (Skills) | `/sandhata-code-review …` in Agent chat | the chat's model picker | [cursor.md](docs/tools/cursor.md) |
+| GitHub Copilot / VS Code | `/skills` (VS Code agent mode), `/skills list` (CLI) | `/sandhata-code-review …` | agents drop-down (VS Code), `/agent` or `--agent=` (CLI) | [github-copilot.md](docs/tools/github-copilot.md) |
+
+Each guide includes worked examples: reviewing a PR, and making a change followed by the mandatory pre-push review by a separate reviewer.
 
 ---
 
@@ -84,6 +100,7 @@ Run `/skills` in Claude Code or `copilot skill list` in Copilot to see which ski
 sandhata-ai-skills/
 ├── skills/                      # THE SKILLS: one folder per skill, each with SKILL.md
 │   ├── sandhata-python/         #   SKILL.md + references/ + assets/ (the fuller example)
+│   ├── sandhata-review-before-push/
 │   ├── sandhata-code-review/
 │   └── sandhata-secure-ai-usage/
 ├── templates/skill-template/    # Copy this to start a new skill
@@ -92,10 +109,15 @@ sandhata-ai-skills/
 │   ├── validate_skills.py       # Lint every skill (CI runs this too)
 │   └── package_skills.sh        # Zip skills for upload to Claude.ai / ChatGPT
 ├── .claude-plugin/              # Claude Code plugin + marketplace manifests
+├── agents/                      # Claude Code agents that pin a model tier (reviewer, planner, implementer)
+├── configs/
+│   ├── copilot/agents/          # The same agents for GitHub Copilot (.agent.md)
+│   └── codex/                   # Codex profiles: sandhata-advanced, sandhata-standard
 ├── docs/
 │   ├── tools/                   # Per-tool setup: claude, openai-codex, cursor, github-copilot
 │   ├── authoring-guide.md       # How to write a good skill
-│   └── governance.md            # Ownership, review, versioning, data rules
+│   ├── governance.md            # Ownership, review, versioning, data rules
+│   └── model-policy.md          # Which model tier for which work, and token budgets
 ├── AGENTS.md                    # Instructions for AI agents working IN this repo
 ├── CLAUDE.md                    # Points Claude at AGENTS.md
 ├── CONTRIBUTING.md
@@ -107,6 +129,7 @@ sandhata-ai-skills/
 | Skill | Owner | Status | What it does |
 |---|---|---|---|
 | [`sandhata-python`](skills/sandhata-python/SKILL.md) | AI Practice | Draft | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
+| [`sandhata-review-before-push`](skills/sandhata-review-before-push/SKILL.md) | AI Practice | Draft | Agent-written code is reviewed by a separate reviewer subagent (advanced model) and every finding is fixed before the push |
 | [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | AI Practice | Draft | Adversarial PR review: a short verdict summary plus inline comments, 100% coverage gate, secret and `.env` checks, Sandhata hardening checklist |
 | [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | AI Practice | Draft | Guardrails for client data, secrets and confidentiality when using AI |
 
@@ -130,6 +153,8 @@ The full process is in [CONTRIBUTING.md](CONTRIBUTING.md), and the rules are in 
 - **No client names, client data, credentials or confidential material** in any skill. Skills are plain text and get copied onto many machines.
 - **Use the standard format only.** Don't add tool-specific features unless you also document a fallback, so the skill keeps working in all four tools.
 - **Every skill has an owning practice** recorded in its frontmatter `metadata.owner`.
+- **No agent pushes code on its own review.** A reviewer subagent on a different (preferably advanced) model reviews it first, and every finding is fixed (`sandhata-review-before-push`).
+- **Every skill declares a model tier** (`metadata.model-tier`). Reviews and planning always use the advanced tier.
 
 ## Support
 

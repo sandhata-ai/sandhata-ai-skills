@@ -28,7 +28,15 @@ ALLOWED_TOP_LEVEL = {
     "license",
     "compatibility",
     "allowed-tools",
+    # Claude Code extensions (applied when the skill is run by name; other tools ignore them)
+    "model",
+    "effort",
 }
+MODEL_TIERS = {"advanced", "standard", "light", "adaptive"}
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
+MODEL_ALIASES = {"opus", "fable", "sonnet", "haiku", "inherit"}
+ADVANCED_MODELS = {"opus", "fable"}
+ADVANCED_EFFORTS = {"high", "xhigh", "max"}
 
 
 def parse_frontmatter(text: str) -> tuple[dict, str | None]:
@@ -71,6 +79,11 @@ def parse_frontmatter(text: str) -> tuple[dict, str | None]:
         data[key] = value.strip("\"'")
         i += 1
     return data, None
+
+
+def _one_of(value: object, allowed: set[str]) -> bool:
+    """True if value is a string in allowed (empty YAML values parse to {} and must fail)."""
+    return isinstance(value, str) and value in allowed
 
 
 def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
@@ -123,8 +136,45 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
             errors.append(f"{p}: metadata.owner is required")
         if not SEMVER_RE.match(meta.get("version", "")):
             errors.append(f"{p}: metadata.version must be semver (e.g. 0.1.0)")
-        if meta.get("status") not in STATUSES:
+        if not _one_of(meta.get("status"), STATUSES):
             errors.append(f"{p}: metadata.status must be one of {sorted(STATUSES)}")
+        tier = meta.get("model-tier")
+        if not _one_of(tier, MODEL_TIERS):
+            errors.append(
+                f"{p}: metadata.model-tier must be one of {sorted(MODEL_TIERS)} (docs/model-policy.md)"
+            )
+        elif tier == "advanced":
+            # AGENTS.md rule 3: advanced-tier skills pin the model and say what to do below it.
+            m = fm.get("model")
+            if not (
+                _one_of(m, ADVANCED_MODELS)
+                or (
+                    isinstance(m, str) and m.startswith(("claude-opus", "claude-fable"))
+                )
+            ):
+                errors.append(
+                    f"{p}: advanced-tier skill must set 'model' (opus or fable)"
+                )
+            if not _one_of(fm.get("effort"), ADVANCED_EFFORTS):
+                errors.append(
+                    f"{p}: advanced-tier skill must set 'effort' to high, xhigh or max"
+                )
+            if not re.search(r"^## Model\b", text, re.MULTILINE):
+                errors.append(
+                    f"{p}: advanced-tier skill must have a '## Model' section"
+                )
+
+    effort = fm.get("effort")
+    if "effort" in fm and not _one_of(effort, EFFORTS):
+        errors.append(f"{p}: effort must be one of {sorted(EFFORTS)}")
+    if "model" in fm:
+        model = fm["model"]
+        if not isinstance(model, str) or not (
+            model in MODEL_ALIASES or model.startswith("claude-")
+        ):
+            errors.append(
+                f"{p}: model must be one of {sorted(MODEL_ALIASES)} or a 'claude-...' model ID"
+            )
 
     n_lines = text.count("\n") + 1
     if n_lines > MAX_LINES_WARN:

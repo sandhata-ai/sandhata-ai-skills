@@ -21,6 +21,10 @@ metadata:
   owner: <practice>                    # e.g. ai-practice, engineering, qa, delivery
   version: 0.1.0
   status: draft                        # draft | approved | deprecated
+  model-tier: standard                 # advanced | standard | light | adaptive (docs/model-policy.md)
+# Advanced-tier skills only; read by Claude Code when the skill is run by name, ignored elsewhere:
+model: opus
+effort: high
 ---
 ```
 
