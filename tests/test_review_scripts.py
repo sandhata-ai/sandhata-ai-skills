@@ -20,6 +20,7 @@ COVERAGE = SCRIPTS / "coverage_gate.py"
 STRIPE = "sk_" + "live_" + "4eC39HqLyjWDarjtT1zdp7dc"
 GITHUB = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 PRIVATE_KEY = "-----BEGIN " + "RSA PRIVATE KEY-----"
+DB_URL = "postgres://app:" + "S3cretPw0rd" + "@db:5432/app"
 
 
 def run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -112,7 +113,8 @@ class HygieneTests(unittest.TestCase):
     def test_generic_credential_assignment(self) -> None:
         self.repo.write(
             "settings.py",
-            'DB_PASSWORD = "Xk92mPq7Lz4vTr8w"\nAPI_KEY = "your_api_key_here_123"\n',
+            "DB_PASS"
+            + 'WORD = "Xk92mPq7Lz4vTr8w"\nAPI_KEY = "your_api_key_here_123"\n',
         )
         self.repo.commit("assign")
         _, findings = self.repo.hygiene("--base", "main")
@@ -121,7 +123,7 @@ class HygieneTests(unittest.TestCase):
     def test_password_in_url(self) -> None:
         self.repo.write(
             "db.py",
-            "URL = 'postgres://app:S3cretPw0rd@db:5432/app'\nOK = 'postgres://app:${DB_PASSWORD}@db/app'\n",
+            f"URL = '{DB_URL}'\nOK = 'postgres://app:${{DB_PASSWORD}}@db/app'\n",
         )
         self.repo.commit("url")
         _, findings = self.repo.hygiene("--base", "main")
