@@ -4,13 +4,14 @@
 # Usage:
 #   scripts/install.sh --tool <claude|codex|cursor|copilot|all> --scope <user|project|custom>
 #                      [--target <dir>] [--skill <name>]... [--copy|--link] [--dry-run]
-#                      [--no-agents] [--force]
+#                      [--no-agents] [--force] [--hooks]
 #
 #   --scope user     install into your home directory (default: symlinks, so `git pull` updates)
 #   --scope project  install into a repo given by --target (default: copies, so you can commit them)
 #   --scope custom   install into exactly the directory given by --target
 #   --skill NAME     install only this skill (repeatable); default is all skills
 #   --no-agents      skip the model-policy agents (sandhata-reviewer, -planner, -implementer)
+#   --hooks          also install the recommended hooks (project scope only; docs/hooks.md)
 #   --force          replace installed agent files even if you edited them (drops a customised `model:`)
 #
 # Agents (docs/model-policy.md): claude/all -> .claude/agents; copilot/all -> .github/agents (project)
@@ -21,7 +22,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILLS_SRC="$REPO_ROOT/skills"
 
-TOOL=""; SCOPE=""; TARGET=""; MODE=""; DRY_RUN=0; AGENTS=1; FORCE=0; SKILLS=()
+TOOL=""; SCOPE=""; TARGET=""; MODE=""; DRY_RUN=0; AGENTS=1; FORCE=0; HOOKS=0; SKILLS=()
 
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
@@ -36,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --no-agents) AGENTS=0; shift ;;
     --force)   FORCE=1; shift ;;
+    --hooks)   HOOKS=1; shift ;;
     -h|--help) usage 0 ;;
     *) echo "Unknown option: $1" >&2; usage ;;
   esac
@@ -54,6 +56,10 @@ case "$SCOPE" in
     MODE="${MODE:-copy}" ;;
   *) echo "Invalid --scope: $SCOPE" >&2; usage ;;
 esac
+
+if [[ $HOOKS -eq 1 && "$SCOPE" != project ]]; then
+  echo "--hooks needs --scope project: hooks are installed per repository" >&2; exit 1
+fi
 
 # Destination folder(s) for a tool and scope.
 dests_for() {
@@ -149,6 +155,11 @@ elif [[ $AGENTS -eq 1 ]]; then
   case "$TOOL" in
     codex|all) echo "  note: for Codex model tiers, copy configs/codex/*.config.toml to ~/.codex/ (see docs/model-policy.md)" ;;
   esac
+fi
+
+if [[ $HOOKS -eq 1 ]]; then
+  dry=(); [[ $DRY_RUN -eq 1 ]] && dry=(--dry-run)
+  python3 "$REPO_ROOT/scripts/install_hooks.py" --target "$TARGET" --tool "$TOOL" ${dry[@]+"${dry[@]}"} | sed 's/^/  /'
 fi
 
 echo "Done. Restart or reload your AI tool to pick up the skills."

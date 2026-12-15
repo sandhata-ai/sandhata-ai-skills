@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{"type": "command", "bash": "python3 .sandhata/hooks/sandhata_hooks.py context --tool copilot", "powershell": "python .sandhata/hooks/sandhata_hooks.py context --tool copilot", "timeoutSec": 15}],
+    "preToolUse": [{"type": "command", "bash": "python3 .sandhata/hooks/sandhata_hooks.py guard --tool copilot", "powershell": "python .sandhata/hooks/sandhata_hooks.py guard --tool copilot", "timeoutSec": 90}],
+    "postToolUse": [{"type": "command", "bash": "python3 .sandhata/hooks/sandhata_hooks.py format --tool copilot", "powershell": "python .sandhata/hooks/sandhata_hooks.py format --tool copilot", "timeoutSec": 60}]
+  }
+}

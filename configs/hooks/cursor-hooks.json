@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{"command": "python3 .sandhata/hooks/sandhata_hooks.py context --tool cursor", "timeout": 15}],
+    "beforeShellExecution": [{"command": "python3 .sandhata/hooks/sandhata_hooks.py guard --tool cursor", "timeout": 90, "failClosed": true}],
+    "beforeReadFile": [{"command": "python3 .sandhata/hooks/sandhata_hooks.py guard --tool cursor", "timeout": 15}],
+    "afterFileEdit": [{"command": "python3 .sandhata/hooks/sandhata_hooks.py format --tool cursor", "timeout": 60}]
+  }
+}

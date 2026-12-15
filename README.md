@@ -79,6 +79,15 @@ Sandhata's [model policy](docs/model-policy.md) applies to planning, design, rev
 
 Every skill declares its tier (`metadata.model-tier`). The repo ships agents that pin the model: `sandhata-reviewer` and `sandhata-planner` (advanced) and `sandhata-implementer` (standard), for Claude Code (`agents/`) and Copilot (`configs/copilot/agents/`), plus Codex profiles (`configs/codex/`). `install.sh` installs the agents. In Cursor and the web apps, pick the model yourself.
 
+## Recommended hooks
+
+Sandhata also recommends three **hooks**, commands each tool runs at fixed points whatever the model decides. One script covers Claude Code, Codex, Cursor and Copilot:
+- **Session start:** load the Sandhata standards and repo context.
+- **Before a tool runs:** block destructive commands, block reading secrets into the AI's context, and run the secret scan before every commit and push.
+- **After an edit:** format the file.
+
+Install them per repository with `install.sh … --scope project --hooks`. See [docs/hooks.md](docs/hooks.md) for the rules, the port for each tool, and their limits.
+
 ## Using a skill
 
 Ask for the task as you normally would, for example *"review this PR"*, and the assistant loads the matching skill from its description. To be sure a skill is used, call it by name:
@@ -110,12 +119,15 @@ sandhata-ai-skills/
 │   └── package_skills.sh        # Zip skills for upload to Claude.ai / ChatGPT
 ├── .claude-plugin/              # Claude Code plugin + marketplace manifests
 ├── agents/                      # Claude Code agents that pin a model tier (reviewer, planner, implementer)
+├── hooks/                       # Recommended hook script for all four tools (docs/hooks.md)
 ├── configs/
 │   ├── copilot/agents/          # The same agents for GitHub Copilot (.agent.md)
-│   └── codex/                   # Codex profiles: sandhata-advanced, sandhata-standard
+│   ├── codex/                   # Codex profiles: sandhata-advanced, sandhata-standard
+│   └── hooks/                   # Hook configs per tool, merged in by scripts/install_hooks.py
 ├── docs/
 │   ├── tools/                   # Per-tool setup: claude, openai-codex, cursor, github-copilot
 │   ├── authoring-guide.md       # How to write a good skill
+│   ├── hooks.md                 # Recommended hooks and how each tool runs them
 │   ├── governance.md            # Ownership, review, versioning, data rules
 │   └── model-policy.md          # Which model tier for which work, and token budgets
 ├── AGENTS.md                    # Instructions for AI agents working IN this repo

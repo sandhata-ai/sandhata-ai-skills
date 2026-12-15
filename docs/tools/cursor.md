@@ -70,6 +70,16 @@ Open the **Agent** chat. Then either:
 
 Cursor Rules (`.cursor/rules/*.mdc`) are for always-on or file-scoped project conventions. Skills are for task know-how that loads only when needed. Don't copy skill content into rules.
 
+## Recommended hooks
+
+Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a repository:
+
+```bash
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool cursor
+```
+
+Then restart Cursor and check **Settings → Hooks**. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |

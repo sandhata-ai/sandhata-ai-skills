@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "python3 \"$(git rev-parse --show-toplevel)/.sandhata/hooks/sandhata_hooks.py\" context --tool codex", "timeout": 15}]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 \"$(git rev-parse --show-toplevel)/.sandhata/hooks/sandhata_hooks.py\" guard --tool codex", "statusMessage": "Sandhata guard", "timeout": 90}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "python3 \"$(git rev-parse --show-toplevel)/.sandhata/hooks/sandhata_hooks.py\" format --tool codex", "timeout": 60}]}
+    ]
+  }
+}

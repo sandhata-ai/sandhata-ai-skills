@@ -68,6 +68,16 @@ The [model policy](../model-policy.md) uses an advanced model for planning and r
 
 Copilot also reads `.github/copilot-instructions.md` and `AGENTS.md` for always-on instructions. Keep those short and put task know-how in skills.
 
+## Recommended hooks
+
+Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a repository:
+
+```bash
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool copilot
+```
+
+This writes `.github/hooks/sandhata.json`, which Copilot CLI, the cloud agent and VS Code agent mode read. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |

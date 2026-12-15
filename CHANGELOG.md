@@ -2,6 +2,18 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.4.0] - 2026-12-15
+
+### Added
+- Recommended agent hooks (`docs/hooks.md`). One standard-library script, `hooks/sandhata_hooks.py`, covers Claude Code, Codex, Cursor and Copilot:
+  - Session start: Sandhata standards, git state, recent commits and personal session notes.
+  - Before a tool runs: blocks broad recursive deletes, `git reset --hard`, force pushes, deleting protected branches, `--no-verify`, `git clean -x`/`-X`, staging secret files, reading secret files (including through `grep` and `sed`), and piping downloads into an interpreter. Parsing is quote- and heredoc-aware, so commit messages don't trigger it. Runs the secret scan (masked) before `git commit` and `git push`, and scans every tracked file on a first push.
+  - After an edit: formats with ruff or the repo's prettier.
+- Per-tool hook configs in `configs/hooks/`.
+- `scripts/install_hooks.py`: merges the hooks into existing tool configs without losing your entries, upgrades when re-run, and changes nothing if an existing config is invalid.
+- `install.sh --hooks` (project scope).
+- `tests/test_hooks.py`.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

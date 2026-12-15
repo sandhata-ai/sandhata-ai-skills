@@ -59,3 +59,13 @@ Run `/skills` in Claude Code to list the loaded skills. Then try a prompt that s
 ## Claude API / Agent SDK
 
 Skills can be uploaded through the Skills API, or placed in `.claude/skills` for Agent SDK projects. See the Anthropic docs, and talk to the AI Practice before you use skills in a client-facing product.
+
+## Recommended hooks
+
+Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a repository:
+
+```bash
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool claude
+```
+
+Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).

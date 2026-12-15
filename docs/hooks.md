@@ -1,0 +1,91 @@
+# Recommended agent hooks
+
+Skills tell an AI assistant *how* to work. **Hooks** are commands the tool itself runs at fixed points in a session, whatever the model decides. Sandhata recommends three hooks in every repository where agents write code:
+
+| Hook point | What the Sandhata hook does | Why |
+|---|---|---|
+| **Session start** | Gives the agent short repo facts: the Sandhata standards, the branch, uncommitted changes, the last 3 commits, and your own notes from `.sandhata/session-notes.md` (gitignored) | The agent starts with the right rules and context, so you don't re-explain where you left off |
+| **Before a tool runs** (pre-tool) | Blocks destructive or policy-breaking commands. Runs the secret scan before `git commit` and `git push`. Blocks reading secret files into the AI's context. | A deterministic guard rail that doesn't depend on the model remembering the rules |
+| **After a file edit** (post-tool) | Formats the edited file with the repo's own formatter (`ruff format`, or `prettier` if it's installed in `node_modules`) | Consistent style without spending review time on it |
+
+The idea comes from popular Claude Code setups, for example [this write-up of SessionStart, PreToolUse and PostToolUse hooks](https://theaiarchitects.com/blog/best-claude-code-skills). We ported it to all four tools with one shared script.
+
+> **Hooks are guard rails, not a security boundary.** A determined agent or person can get around them, for example with an unusual shell construct or by editing the config. CI (secret scan, tests, 100% coverage) and human review still decide what merges.
+
+## What the guard blocks
+
+Blocked commands exit with code 2 and give a reason, and the agent sees that reason. Commands are tokenised quote-aware, and heredoc bodies are skipped, so text in commit messages, `grep` patterns or `echo` is never mistaken for a command. Commands inside `bash -c "…"` and `$(…)` are checked too.
+
+| Rule | Examples blocked | Still allowed |
+|---|---|---|
+| Recursive delete of a broad path | `rm -rf /`, `rm -rf ~`, `rm -rf .`, `rm -rf *`, `rm -rf $HOME` | `rm -rf build/ dist/`, `rm -rf ./node_modules` |
+| Discarding work | `git reset --hard`, `git clean -fdx`, `git clean -fdX` | `git reset --soft`, `git clean -fd` |
+| Rewriting or deleting shared history | `git push --force`, `git push -f`, `git push origin +branch`, `--force-with-lease` to a protected branch (also with no refspec while on it), `git push origin --delete main`, `git push origin :main` | `git push --force-with-lease origin my-branch`, deleting your own branches |
+| Skipping checks | `git commit --no-verify`, `git commit -n`, `git push --no-verify` | |
+| Committing secrets | `git add .env`, `git add *.pem`, `git add -f …`, and **any commit or push whose changes contain a secret or forbidden file**. This uses the `check_pr_hygiene.py` scan from `sandhata-code-review`, with values masked. A push is compared with its upstream, `origin/HEAD`, or `origin/main` or `origin/master`. On a first push with no remote branch, every tracked file is scanned. | `git add .env.example` |
+| Secrets into the AI's context | `cat .env`, `grep KEY .env`, `sed -n 1p .env`, `rg … .env.local`, `head ~/.ssh/id_rsa`, `cp .env x`, and the tool's own read or search of `.env*`, `*.pem`, `*.key` or credential files | `.env.example`, `*.pub`, `grep -rn ".env" src`, `rg -t py ".env"`, `cp .env.example .env`, writing with `> .env` or `sed -i` |
+| Running untrusted code | `curl … \| bash`, `wget … \| sudo sh`, a download piped into `python`, `node`, `perl` or `ruby` | Download, read, then run |
+
+To set the protected branches, use `SANDHATA_PROTECTED_BRANCHES` (default `main master`). To turn off the formatter, set `SANDHATA_HOOKS_FORMAT=0`.
+
+**Known limits:**
+- `git commit -a`, `git commit -o`, `git commit -i` and `git commit <paths>` stage files at commit time, so the scan before the commit doesn't see them. The scan before the push still does, and so does CI.
+- If the scanner is missing, times out (40 s) or hits a git error, the hook prints a warning and lets the command run. CI still scans.
+- The command check tokenises like a shell, but it isn't one. Deliberate evasion (aliases, `eval`, scripts written to disk, `xargs`) gets through.
+
+## Install
+
+You need Python 3.9 or later on the PATH (the hooks call `python3`, or `python` in PowerShell). Hooks are installed **per repository** and committed, so the whole team and cloud agents get them:
+
+```bash
+# Skills, agents and hooks for every tool:
+~/sandhata-ai-skills/scripts/install.sh --tool all --scope project --target /path/to/repo --hooks
+
+# Or only the hooks, for one tool or all of them:
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool all
+```
+
+The installer:
+1. Copies `sandhata_hooks.py` and the secret scanner into `<repo>/.sandhata/hooks/`.
+2. **Merges** the hooks into each tool's config. Your existing hooks and settings are kept. Earlier Sandhata entries are replaced, so re-running it also upgrades.
+3. Adds `.sandhata/session-notes.md` to `.gitignore`.
+4. Changes nothing if an existing config file isn't valid JSON. Use `--dry-run` to preview.
+
+Commit `.sandhata/hooks/` and the config files.
+
+## How each tool runs them
+
+One script handles all four tools. It reads each tool's JSON on stdin and answers in the format that tool expects.
+
+| | Claude Code | OpenAI Codex | Cursor | GitHub Copilot (CLI, cloud agent, VS Code) |
+|---|---|---|---|---|
+| **Config file** | `.claude/settings.json` (merged) | `.codex/hooks.json` (merged) | `.cursor/hooks.json` (merged) | `.github/hooks/sandhata.json` (own file) |
+| **Session start** | `SessionStart` (startup, resume, clear, compact): plain text on stdout | `SessionStart`: plain text on stdout | `sessionStart`: `{"additional_context": …}` | `sessionStart`: `{"additionalContext": …}` |
+| **Pre-tool guard** | `PreToolUse`, matcher `Bash\|Read` | `PreToolUse`, matcher `Bash` | `beforeShellExecution` (`failClosed: true`) and `beforeReadFile` | `preToolUse` (every tool; the script ignores non-shell, non-read tools) |
+| **Post-edit format** | `PostToolUse`, matcher `Edit\|Write\|MultiEdit` | `PostToolUse`, matcher `Edit\|Write` (covers `apply_patch`) | `afterFileEdit` | `postToolUse` |
+| **How a block works** | Exit 2, reason on stderr | Exit 2, reason on stderr | Exit 2, plus `{"permission":"deny", …}` | Exit 2, plus `{"permissionDecision":"deny", …}` |
+| **Before first use** | Nothing. Review it in `/hooks`. | **Trust the hooks once with `/hooks`** (Codex asks again whenever a hook changes) | Restart Cursor. Check **Settings → Hooks**. | Nothing for CLI and cloud agent. VS Code: hooks are in preview; keep `chat.useHooks` on. |
+
+### Tool-specific notes
+- **Claude Code:** project hooks run for everyone who opens the repo. Personal additions go in `.claude/settings.local.json`. The plugin deliberately **doesn't** turn hooks on automatically, because hooks run commands and the team should opt in by committing them.
+- **Codex:** hooks are on by default (`[features] hooks = true`). Project hooks load only when the project is trusted.
+- **Cursor:**
+  - The shell guard is set to fail closed. If `python3` is missing, shell commands are blocked rather than run unguarded.
+  - `sessionStart` needs a recent Cursor. Older versions report "Unknown hook type" and skip it, while the guard and format hooks still work.
+- **Copilot:**
+  - The cloud agent runs only `bash` hooks, and only from `.github/hooks/`.
+  - A crash in a `preToolUse` hook denies the tool call.
+  - VS Code can also read Claude's `.claude/settings.json` hooks when `chat.useClaudeHooks` is enabled. Use one or the other, not both, or every hook runs twice.
+
+## Optional hooks we don't ship
+
+The same write-up suggests more hooks. They're useful for individuals, but they depend on personal services, so they aren't part of the standard:
+- **Stop or agent-stop:** post a summary to Slack or Teams when a long task finishes.
+- **Notification:** a phone push (for example ntfy) when the agent needs approval.
+- **User prompt submit:** warn when a prompt lacks a target file or acceptance criteria.
+
+Add them in your personal config (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.cursor/hooks.json`, `~/.copilot/hooks/`). **Never** put webhook URLs or tokens in a committed file: read them from environment variables.
+
+## Updating the policy
+
+The rules live in `hooks/sandhata_hooks.py` (`check_command`). Change them through a PR with tests in `tests/test_hooks.py`. Teams pick up a new version by re-running the installer.

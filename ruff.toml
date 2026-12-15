@@ -27,6 +27,7 @@ ignore = [
 [lint.per-file-ignores]
 "**/tests/**" = ["S101", "S105", "S106", "S603", "S607"]  # asserts, fixture "passwords", running tools
 "**/scripts/**" = ["T20", "S603", "S607"]                 # CLIs print and call git/tools by name
+"**/hooks/**" = ["T20", "S603", "S607"]                   # hook scripts are CLIs too
 
 [format]
 # Ruff defaults (Black-compatible): double quotes, spaces, magic trailing commas.

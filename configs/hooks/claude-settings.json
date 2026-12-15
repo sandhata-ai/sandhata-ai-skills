@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" context --tool claude", "timeout": 15}]}
+    ],
+    "PreToolUse": [
+      {"matcher": "Bash|Read|Grep", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" guard --tool claude", "timeout": 90}]}
+    ],
+    "PostToolUse": [
+      {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" format --tool claude", "timeout": 60}]}
+    ]
+  }
+}

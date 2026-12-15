@@ -103,6 +103,16 @@ Codex also reads `AGENTS.md` for repo-wide instructions. Keep short, always-true
 2. Upload the zip under the workspace's skills settings. On Business or Enterprise workspaces, an admin can provision it for everyone.
 3. Pick the most capable model in the model selector for planning and review work.
 
+## Recommended hooks
+
+Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a repository:
+
+```bash
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool codex
+```
+
+Then run `/hooks` in Codex once and trust them. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+
 ## Troubleshooting
 
 | Symptom | Fix |
