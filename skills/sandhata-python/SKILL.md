@@ -9,7 +9,7 @@ description: >-
   reviewing Python changes. Not for notebooks-only data exploration.
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.2.0
   status: draft
 ---
 
@@ -50,7 +50,7 @@ Run the repo's own commands (`make lint test APP=…`, `uv run pytest`, …) rat
 14. **Use pytest.** Tests live in the package's `tests/`, and shared fixtures go in `tests/conftest.py`.
 15. **Unit tests never touch the network or a real database**: stub them with fixtures or `monkeypatch`. **Integration tests** run against the real dependency, such as a migrated throwaway Postgres or the real sidecar, and are skipped unless an opt-in environment variable is set.
 16. **Test integrations against the real thing.** A hand-written mock of the system you integrate with isn't enough on its own.
-17. **A bug fix comes with a test that fails without it.** New behaviour comes with tests. Coverage mustn't drop in the files you touch.
+17. **Unit test coverage is 100%**, both on changed lines and for the package total. Reviews flag anything below that. A bug fix comes with a test that fails without it.
 18. **Tests generate their own keys and secrets.** Never use real credentials, even in fixtures.
 
 **Dependencies and supply chain** (details in `references/security-and-dependencies.md`)
@@ -76,7 +76,7 @@ Run the repo's own commands (`make lint test APP=…`, `uv run pytest`, …) rat
 
 - [ ] Follows the repo's own rules, and this skill where the repo is silent
 - [ ] `ruff format --check` and `ruff check` are clean with the pinned version
-- [ ] Tests added or updated. A bug fix has a regression test. The suite passes.
+- [ ] Tests added or updated, with 100% unit test coverage. A bug fix has a regression test. The suite passes.
 - [ ] No `print` in app code, and no secrets or personal data in logs or errors
 - [ ] Outbound calls have timeouts, and errors are typed and give callers a generic message
 - [ ] New environment variables are in `.env.example` and the deploy config, and new secrets are in the secret manager

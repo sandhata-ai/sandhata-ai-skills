@@ -25,8 +25,8 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"tests/**" = ["S101", "S105", "S106"]   # assert and fixture "passwords" are fine in tests
-"scripts/**" = ["T20"]                  # scripts and CLIs may print
+"**/tests/**" = ["S101", "S105", "S106", "S603", "S607"]  # asserts, fixture "passwords", running tools
+"**/scripts/**" = ["T20", "S603", "S607"]                 # CLIs print and call git/tools by name
 
 [format]
 # Ruff defaults (Black-compatible): double quotes, spaces, magic trailing commas.

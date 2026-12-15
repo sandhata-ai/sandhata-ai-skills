@@ -107,7 +107,7 @@ sandhata-ai-skills/
 | Skill | Owner | Status | What it does |
 |---|---|---|---|
 | [`sandhata-python`](skills/sandhata-python/SKILL.md) | AI Practice | Draft | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
-| [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | AI Practice | Draft | Reviews code changes against Sandhata review standards |
+| [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | AI Practice | Draft | Adversarial PR review: a short verdict summary plus inline comments, 100% coverage gate, secret and `.env` checks, Sandhata hardening checklist |
 | [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | AI Practice | Draft | Guardrails for client data, secrets and confidentiality when using AI |
 
 Keep this table up to date in every PR that adds or changes a skill.

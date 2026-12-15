@@ -1,63 +1,110 @@
 ---
 name: sandhata-code-review
 description: >-
-  Reviews code changes (a diff, staged changes, a branch or a pull request)
-  against Sandhata's code review standards and reports findings ranked by
-  severity. Use when the user asks to review code, review a PR or diff, check
-  changes before committing or merging, or asks "is this ready to merge?".
-  Do not use for writing new features or for general code explanations.
+  Adversarial code review to the Sandhata standard for a pull request, branch,
+  diff or staged changes. Posts one short verdict comment (approved or changes
+  requested, and why) followed by inline comments on the exact lines. Enforces
+  100% unit test coverage, no hard-coded secrets or API keys, no committed .env
+  or key files, and the Sandhata hardening checklist (auth, tenancy, input
+  validation, errors, logging, timeouts, containers, AI guardrails). Use when the
+  user asks to review code, a PR, an MR or a diff, check changes before merging,
+  or asks "is this ready to merge?". Not for writing new features.
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.2.0
   status: draft
 ---
 
 # Sandhata code review
 
-<!-- DRAFT: the AI Practice and Engineering must review this content before it is marked approved. -->
+## Non-negotiables
 
-## When to use
-
-- The user asks for a review of a diff, staged changes, a branch or a pull request.
-- The user asks whether a change is ready to merge.
+1. **Every review is adversarial.** Assume the change is wrong, insecure or fragile until the code proves otherwise. Review as an attacker, a hostile tenant, a failing provider and a production incident would. Don't accept "it works on the happy path." Details are in `references/adversarial-method.md`.
+2. **Every finding is evidence-based.** Being adversarial doesn't mean inventing problems. Each finding names a file and line, a concrete failure or attack scenario, and a fix. A suspicion you can't back up gets dropped, or becomes a clearly labelled question.
+3. **Comments are always inline**, on the exact line or lines they concern. The one exception is a **single short summary comment at the top**, posted first, that states the verdict and why. Findings never live only in the summary.
+4. **Unit test coverage must be 100%.** Anything below 100% is flagged, both on the changed lines and for the package total. Uncovered changed lines get inline comments.
+5. **No hard-coded secrets.** API keys, tokens, passwords, private keys and connection strings with credentials in any added line (code, config, prompts, scripts, docs, tests) are a **BLOCKER**.
+6. **No committed secret files.** `.env` and `.env.*` (except `.env.example`, `.env.sample` and `.env.template` that hold placeholders only), key and certificate files, service-account JSON, `*.tfstate` and similar are a **BLOCKER**.
 
 ## Steps
 
-1. **Establish scope.** Work out exactly what changed: the staged diff, the branch compared with its base, or the PR. Review only the changed lines and the code they directly affect.
-2. **Understand intent.** Read the PR description, commit messages or linked ticket. A change can be correct code and still the wrong change.
-3. **Review in this order.** Stop and report early if you find a blocker.
-   1. **Correctness**: logic errors, unhandled edge cases, broken error handling, race conditions.
-   2. **Security and data**: secrets in code, injection, missing authorisation checks, personal or client data in logs. Apply the `sandhata-secure-ai-usage` rules.
-   3. **Tests**: do new or changed behaviours have tests, and do they test the behaviour rather than the implementation?
-   4. **Maintainability**: naming, duplication, dead code, unclear abstractions.
-   5. **Docs**: README or ARCHITECTURE updated where the behaviour or setup changed.
-4. **Verify before you report.** For each finding, re-read the code and confirm it's real. Drop anything you can't back up with a concrete failure scenario.
+### 1. Establish scope and intent
+- Work out exactly what is under review: the PR (`gh pr view <n> --json title,body,baseRefName,headRefName,files`), the branch compared with its base, or the staged diff. Review the changed lines **and** the code they affect (callers, routes, config, migrations).
+- Read the PR description and the linked issue. Check that the change does what the issue asked, and nothing it shouldn't.
+- Read the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, definition of done). Where they're stricter than this skill, they apply too.
 
-## Output format
+### 2. Run the mechanical gates first
+Run these from the repository root. The script paths are relative to this skill's folder.
 
-Start with a one-line verdict, then the findings, most severe first:
+```bash
+# Secrets and forbidden files in what the change adds
+python3 scripts/check_pr_hygiene.py --base origin/<base-branch>      # or --staged for local changes
+
+# Unit tests with coverage, using the repo's own command, producing coverage.json or lcov.info, e.g.
+uv run pytest --cov=<pkg> --cov-report=json
+python3 scripts/coverage_gate.py --report coverage.json --base origin/<base-branch>
+```
+
+- Both scripts exit non-zero when they find something and print `path:line` locations. Every location becomes an inline comment.
+- If the tests fail, that's a BLOCKER. Report the failing test names.
+- If you can't run coverage (no test setup, or no tool access), **say so in the summary and flag it**. Never assume coverage is fine.
+- Also check CI status (`gh pr checks <n>`). A red required check is a BLOCKER.
+
+### 3. Adversarial pass
+Go through `references/hardening-checklist.md` area by area for every changed file. Skip an area only when the diff clearly can't touch it. For each area, ask how you would break this change, then try to.
+
+### 4. Verify every finding
+For each candidate finding, re-read the code around it (callers, guards, config). Confirm that the scenario is reachable, and write it down. Drop anything you can't back up. Mark pre-existing problems that the change didn't introduce as `[PRE-EXISTING]`. They don't block, unless the change makes them worse.
+
+### 5. Decide the verdict
+- **CHANGES REQUESTED** if there's any BLOCKER or MAJOR finding. That includes coverage below 100%, a secret, a forbidden file, failing tests or red CI.
+- **APPROVED** only when there are no BLOCKER or MAJOR findings. MINOR and NIT findings can still be posted inline with an approval.
+
+### 6. Post the review
+Post **one** review. Its body is the short summary, and every finding is an inline comment. The exact `gh` commands and JSON are in `references/posting-to-github.md`.
+
+**Summary comment** (the review body, 2 to 4 lines, nothing else):
 
 ```
-Verdict: Changes requested — 1 blocker, 2 majors.
+❌ Changes requested: hard-coded Stripe key in deploy/config.py, 3 uncovered changed lines
+(coverage 96.4% on changed lines, 81.2% total; standard is 100%), and an unauthenticated webhook.
+4 blockers, 2 majors, 1 minor. See inline comments.
+```
+```
+✅ Approved: tenant scoping, error handling and tests are sound; coverage 100% (changed and total);
+no secrets or env files. 2 minor suggestions inline.
+```
 
-[BLOCKER] src/payments/refund.py:42 — Refund amount isn't validated against the original charge.
-  Scenario: a refund request of 500 on a 50 charge succeeds.
-  Fix: reject when amount > charge.remaining_refundable.
+**Inline comment format** (one per finding, on the exact line):
 
-[MAJOR] ...
-[MINOR] ...
-[NIT] ...
+```
+**[BLOCKER] Hard-coded secret**
+A live payment-provider API key is committed here and also sent to the LLM inside the prompt.
+Scenario: anyone with repo read access, or any caller who talks the agent into repeating its prompt, gets the key.
+Fix: remove it, rotate the key, and inject it server-side from the secret manager at tool-call time.
 ```
 
 Severity levels:
-- **BLOCKER**: wrong behaviour, security issue or data loss. Must be fixed before merge.
-- **MAJOR**: likely bug, missing tests for new behaviour, or missing docs.
+- **BLOCKER**: security hole, secret or key file, data leak, cross-tenant access, data loss, wrong behaviour, failing tests or CI, coverage below 100%.
+- **MAJOR**: likely bug, missing timeout or error handling, a reliability risk under load, a missing test for a behaviour, missing docs or config entries.
 - **MINOR**: maintainability issue worth fixing now.
-- **NIT**: style or preference. Optional.
+- **NIT**: optional polish. Prefix it with `Nit:`.
+
+If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 
 ## Rules
+- Review **every changed line**, not a sample. Read the whole file when a change depends on context.
+- Don't restate what the code does. Post only problems, risks and real questions.
+- One finding per comment. Merge duplicates, and point to the first instance from the others ("same as `auth.py:42`").
+- Respect the repo's tooling decisions (formatter, linter). Don't flag what the formatter owns.
+- Never approve on trust. "Tests pass" isn't evidence that the tests cover the change.
+- Never print a secret's value in a comment. Name its type and location only, masked (`sk_live_…9f2c`).
+- If a secret has already been pushed, the fix includes **rotating** it. Deleting the line isn't enough.
 
-- Every finding names a file and line and gives a concrete scenario. *Why:* findings without evidence waste reviewers' time and erode trust in AI reviews.
-- Don't restate what the code does. Report only problems and risks.
-- If there are no findings, say so plainly. Don't invent issues to look thorough.
-- Respect the repo's own conventions (linters, `AGENTS.md`, `CLAUDE.md`, contributing guide) over general preferences.
+## References: read when needed
+- `references/adversarial-method.md`: how to run the adversarial pass, attacker personas, and rationalisations to reject
+- `references/hardening-checklist.md`: what to check, area by area, taken from the Sandhata hardening backlog
+- `references/posting-to-github.md`: posting the summary and inline comments with `gh`, and other platforms
+- `references/sources.md`: where these rules come from
+- `scripts/check_pr_hygiene.py`: secret and forbidden-file scanner for added lines
+- `scripts/coverage_gate.py`: total coverage and uncovered changed lines, from coverage.py JSON or LCOV

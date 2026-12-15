@@ -26,7 +26,9 @@ Set `testpaths = ["tests"]` in `[tool.pytest.ini_options]`.
 @pytest.fixture(autouse=True)
 def fresh_permissions(monkeypatch):
     """Resolve permissions from the built-in catalogue instead of the database."""
-    monkeypatch.setattr(permission_service, "_load", lambda role, org: default_grants(role))
+    monkeypatch.setattr(
+        permission_service, "_load", lambda role, org: default_grants(role)
+    )
     PERMISSION_CACHE.clear()
     yield
     PERMISSION_CACHE.clear()
@@ -65,8 +67,9 @@ A bug fix includes a test that **fails on the old code** and passes on the fix. 
 uv run pytest -q --cov=<pkg> --cov-report=term:skip-covered --cov-report=html
 ```
 
-- Report coverage on every PR, and **don't let it drop in the files you touch**.
-- Use coverage to find untested paths, not as a target to game. Enforce a threshold only once the baseline is stable.
+- **The Sandhata standard is 100% unit test coverage**, both on the changed lines and for the package total. Reviews (the `sandhata-code-review` skill) flag anything below that.
+- Every line you add must be exercised by a unit test that asserts on its behaviour. Running a line without asserting anything doesn't count as testing it.
+- Code that genuinely can't run under unit tests (for example `if __name__ == "__main__":`) is excluded explicitly in the coverage config, with a comment saying why. Never hide real logic this way.
 - Changes to auth or multi-tenant scoping include a test that **another tenant's user can't reach the data**.
 
 ## Flakiness

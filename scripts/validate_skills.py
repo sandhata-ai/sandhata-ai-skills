@@ -6,6 +6,7 @@ Standard library only, so it runs anywhere with Python 3.9+.
 Usage: python3 scripts/validate_skills.py [skills_dir]
 Exit code 0 = all good, 1 = errors found.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,7 +21,14 @@ STATUSES = {"draft", "approved", "deprecated"}
 MAX_NAME = 64
 MAX_DESCRIPTION = 1024
 MAX_LINES_WARN = 500
-ALLOWED_TOP_LEVEL = {"name", "description", "metadata", "license", "compatibility", "allowed-tools"}
+ALLOWED_TOP_LEVEL = {
+    "name",
+    "description",
+    "metadata",
+    "license",
+    "compatibility",
+    "allowed-tools",
+}
 
 
 def parse_frontmatter(text: str) -> tuple[dict, str | None]:
@@ -85,7 +93,9 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
         if name != skill_dir.name:
             errors.append(f"{p}: name '{name}' must match folder '{skill_dir.name}'")
         if not NAME_RE.match(name):
-            errors.append(f"{p}: name must match 'sandhata-<kebab-case>' (lowercase, digits, hyphens)")
+            errors.append(
+                f"{p}: name must match 'sandhata-<kebab-case>' (lowercase, digits, hyphens)"
+            )
         if len(name) > MAX_NAME:
             errors.append(f"{p}: name longer than {MAX_NAME} chars")
 
@@ -95,11 +105,15 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
     elif len(desc) > MAX_DESCRIPTION:
         errors.append(f"{p}: description is {len(desc)} chars (max {MAX_DESCRIPTION})")
     elif "use when" not in desc.lower():
-        warnings.append(f"{p}: description should say when to use the skill ('Use when ...')")
+        warnings.append(
+            f"{p}: description should say when to use the skill ('Use when ...')"
+        )
 
     unknown = set(fm) - ALLOWED_TOP_LEVEL
     if unknown:
-        errors.append(f"{p}: non-standard frontmatter keys {sorted(unknown)}; put extras under 'metadata'")
+        errors.append(
+            f"{p}: non-standard frontmatter keys {sorted(unknown)}; put extras under 'metadata'"
+        )
 
     meta = fm.get("metadata")
     if not isinstance(meta, dict):
@@ -114,7 +128,9 @@ def validate_skill(skill_dir: Path) -> tuple[list[str], list[str]]:
 
     n_lines = text.count("\n") + 1
     if n_lines > MAX_LINES_WARN:
-        warnings.append(f"{p}: {n_lines} lines; move detail into references/ (target < {MAX_LINES_WARN})")
+        warnings.append(
+            f"{p}: {n_lines} lines; move detail into references/ (target < {MAX_LINES_WARN})"
+        )
 
     for ref in re.findall(r"`((?:references|scripts|assets)/[^`\s]+)`", text):
         if "<" not in ref and not (skill_dir / ref).exists():
@@ -151,7 +167,9 @@ def main() -> int:
         print(f"WARN  {w}")
     for e in all_errors:
         print(f"ERROR {e}")
-    print(f"\nChecked {len(skill_dirs)} skill(s): {len(all_errors)} error(s), {len(all_warnings)} warning(s).")
+    print(
+        f"\nChecked {len(skill_dirs)} skill(s): {len(all_errors)} error(s), {len(all_warnings)} warning(s)."
+    )
     return 1 if all_errors else 0
 
 

@@ -15,6 +15,15 @@ jobs:
           python-version: "3.12"
       - name: Validate skills and manifests
         run: python3 scripts/validate_skills.py
+      - name: Lint and format check (ruff, pinned)
+        run: |
+          pip install ruff==0.17.7
+          ruff check .
+          ruff format --check .
+      - name: Test the skill scripts
+        run: python3 -m unittest discover tests -v
+      - name: No secrets or env files in this repo
+        run: python3 skills/sandhata-code-review/scripts/check_pr_hygiene.py --all
       - name: Check install script (dry run)
         run: |
           mkdir -p /tmp/target

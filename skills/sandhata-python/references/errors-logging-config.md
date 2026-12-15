@@ -11,7 +11,9 @@ class UpstreamError(RuntimeError):
     kind is "unreachable", "status" (status holds the HTTP code) or "malformed".
     """
 
-    def __init__(self, message: str, kind: str | None = None, status: int | None = None):
+    def __init__(
+        self, message: str, kind: str | None = None, status: int | None = None
+    ):
         super().__init__(message)
         self.kind = kind
         self.status = status
@@ -51,9 +53,9 @@ _log.info("call started", extra={"call_id": call_id})
 ## HTTP and other outbound calls
 
 ```python
-with urllib.request.urlopen(req, timeout=self.timeout) as res:   # stdlib
+with urllib.request.urlopen(req, timeout=self.timeout) as res:  # stdlib
     ...
-httpx.get(url, timeout=10.0, follow_redirects=False)              # httpx
+httpx.get(url, timeout=10.0, follow_redirects=False)  # httpx
 ```
 
 - **Every call has a timeout.** No exceptions, including health checks and retries.
@@ -63,6 +65,7 @@ httpx.get(url, timeout=10.0, follow_redirects=False)              # httpx
 
 ```python
 from urllib.parse import urlsplit, urlunsplit
+
 
 def shown(url: str) -> str:
     p = urlsplit(url)

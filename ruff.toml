@@ -1,0 +1,32 @@
+# Ruff settings for this repo: the same as the sandhata-python template (skills/sandhata-python/assets/ruff.toml).
+# Pinned: ruff==0.17.7 in CI. Run: uvx ruff@0.17.7 format . && uvx ruff@0.17.7 check .
+
+#
+# Pin the ruff version wherever it runs (CI, Makefile, hooks), e.g. `uvx ruff@<x.y.z>`,
+# and bump it everywhere at once: a new release can change formatting.
+
+target-version = "py311"   # match the container image (services) or requires-python (libraries)
+line-length = 88
+
+[lint]
+select = [
+  "E9", "F63", "F7", "F82",  # Sandhata minimum: syntax errors, undefined names, comparison mistakes
+  "E", "W", "F",             # pycodestyle + pyflakes
+  "I",                       # import sorting
+  "UP",                      # pyupgrade: modern syntax for target-version
+  "B",                       # bugbear: likely bugs
+  "S",                       # bandit: security
+  "LOG", "G",                # logging misuse (f-strings in log calls, etc.)
+  "T20",                     # no print() in library/app code
+  "RUF",                     # ruff-specific checks
+]
+ignore = [
+  "E501",                    # line length is the formatter's job
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S603", "S607"]  # asserts, fixture "passwords", running tools
+"**/scripts/**" = ["T20", "S603", "S607"]                 # CLIs print and call git/tools by name
+
+[format]
+# Ruff defaults (Black-compatible): double quotes, spaces, magic trailing commas.
