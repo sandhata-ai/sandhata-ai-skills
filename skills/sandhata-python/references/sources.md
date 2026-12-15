@@ -13,7 +13,7 @@ This skill was put together in December 2026 from Sandhata's internal reference 
 - Definition of done: logger with call ID and no personal data at INFO, generic error shape, env vars in `.env.example` and deploy config, required secrets fail at startup, regression test per bug fix, docs updated
 - Containers: base image pinned by digest, non-root user
 
-**a security-sensitive SDK** (`a security-sensitive SDK`): a security-sensitive SDK with a Python client
+**Security-sensitive SDK**: a library with a Python client
 - `pyproject.toml`: zero runtime dependencies, framework integrations as optional extras, `requires-python` set by the strictest dependency
 - `uv run --extra test pytest` against the **real** sidecar process (no hand-written mocks of the integrated system)
 - Typed exceptions with structured fields, `raise … from None` to avoid leaking credentials, URLs stripped before they're shown

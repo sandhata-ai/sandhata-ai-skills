@@ -1,5 +1,4 @@
-# Every change needs AI Practice review. Owning practices add their skill folders below.
-# TODO(AI Practice): replace the placeholders with real GitHub teams once they exist, then uncomment.
-#
-# *                                  @sandhata-ai/ai-practice
-# /skills/sandhata-python/           @sandhata-ai/ai-practice @sandhata-ai/engineering
+# Code owners review every change to this repository.
+# Owning practices add their skill folders below with their own reviewers.
+
+*    @psramanuj @VOISandhata
