@@ -4,7 +4,7 @@ All text in this skill is original. Published skills were read for ideas only.
 
 ## Sandhata
 - **Internal hardening review** (December 2026): the gap classes behind the hardening checklist.
-- **Sandhata's reference codebases engineering rules**: definition of done, secret scan patterns and the `secret-scan: allow` marker, generic error shape, and logging rules (see the `sandhata-python` skill).
+- **Engineering rules from Sandhata's reference codebases**: definition of done, secret scan patterns and the `secret-scan: allow` marker, generic error shape, and logging rules (see the `sandhata-python` skill).
 - **AI Practice decisions**: every review is adversarial, comments are inline with one short verdict summary first, unit test coverage is 100%, and secrets and `.env` files are blockers.
 
 ## Community practice consulted

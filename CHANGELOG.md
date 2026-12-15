@@ -2,6 +2,12 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.6.0] - 2026-12-15
+
+### Changed
+- Licensed under Apache-2.0 (was proprietary), with a `NOTICE` file. The repository is public.
+- Skills and docs describe Sandhata's reference codebases generically, without internal product names or incident details: `sandhata-code-review` 0.3.2, `sandhata-python` 0.4.1.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added
@@ -79,6 +85,6 @@ This file records every notable change to the skills library. Versions follow [S
 - `scripts/install.sh`, `scripts/validate_skills.py`, `scripts/package_skills.sh`.
 - Claude Code plugin and marketplace manifests.
 - CI workflow that validates every skill on each PR.
-- `sandhata-python` (draft): the Sandhata Python standard, based on the Sandhata's reference codebases codebases plus community practice, with references for project setup, testing, errors/logging/config and security/dependencies, and starter `pyproject.toml` / `ruff.toml` templates.
+- `sandhata-python` (draft): the Sandhata Python standard, based on Sandhata's reference codebases plus community practice, with references for project setup, testing, errors/logging/config and security/dependencies, and starter `pyproject.toml` / `ruff.toml` templates.
 - Starter skills (draft): `sandhata-code-review`, `sandhata-secure-ai-usage`.
 - Skill template under `templates/skill-template`.

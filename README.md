@@ -188,3 +188,7 @@ The full process is in [CONTRIBUTING.md](CONTRIBUTING.md), and the rules are in 
 ## Support
 
 Questions or proposals: open an issue in this repo, or contact the AI Practice.
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Contributions are accepted under the same licence.

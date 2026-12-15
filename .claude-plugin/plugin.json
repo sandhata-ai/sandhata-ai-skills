@@ -1,9 +1,10 @@
 {
   "name": "sandhata-skills",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Sandhata organisation-standard AI skills, maintained by the AI Practice.",
   "author": {
     "name": "Sandhata AI Practice"
   },
-  "repository": "https://github.com/sandhata-ai/sandhata-ai-skills"
+  "repository": "https://github.com/sandhata-ai/sandhata-ai-skills",
+  "license": "Apache-2.0"
 }

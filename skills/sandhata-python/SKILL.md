@@ -9,7 +9,7 @@ description: >-
   reviewing Python changes. Not for notebooks-only data exploration.
 metadata:
   owner: ai-practice
-  version: 0.4.0
+  version: 0.4.1
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -17,7 +17,7 @@ metadata:
 
 # Sandhata Python standard
 
-This standard comes from the conventions in Sandhata's reference codebases (Sandhata's reference codebases) and established community practice. `references/sources.md` lists what came from where.
+This standard comes from the conventions in Sandhata's reference codebases (a voice AI platform and a security-sensitive SDK) and established community practice. `references/sources.md` lists what came from where.
 
 ## Model
 

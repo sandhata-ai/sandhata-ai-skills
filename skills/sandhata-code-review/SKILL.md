@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.3.1
+  version: 0.3.2
   status: draft
   model-tier: advanced
   adoption: mandatory

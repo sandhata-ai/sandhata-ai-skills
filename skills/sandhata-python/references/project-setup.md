@@ -5,8 +5,8 @@
 | Kind | Layout | Dependencies | Example |
 |---|---|---|---|
 | **Library / SDK** (published or shared) | `pyproject.toml` + `<pkg>/` or `src/<pkg>/` + `tests/` | `[project.dependencies]` kept minimal, optional extras, committed `uv.lock` | a security-sensitive SDK's Python client |
-| **Deployable service** (API, worker) | `apps/<app>/` with `app/` or `<pkg>/`, `tests/`, `tests/integration/`, `Dockerfile` | `requirements.in` → `requirements.txt` (hashed) **or** pyproject + `uv.lock` | the reference platform `apps/api`, `apps/worker` |
-| **Script / tool** | one file, or `scripts/` | stdlib only if possible. Otherwise PEP 723 inline metadata (`# /// script`), run with `uv run` | the reference platform `scripts/secret_scan.py` |
+| **Deployable service** (API, worker) | `apps/<app>/` with `app/` or `<pkg>/`, `tests/`, `tests/integration/`, `Dockerfile` | `requirements.in` → `requirements.txt` (hashed) **or** pyproject + `uv.lock` | `apps/api`, `apps/worker` in a monorepo |
+| **Script / tool** | one file, or `scripts/` | stdlib only if possible. Otherwise PEP 723 inline metadata (`# /// script`), run with `uv run` | a repo's `scripts/secret_scan.py` |
 
 In a monorepo, each app keeps its own dependency file and tests. One root `ruff.toml` applies everywhere unless an app overrides it.
 
