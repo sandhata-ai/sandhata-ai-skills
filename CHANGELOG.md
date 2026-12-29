@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.10.3] - 2026-12-29
+
+### Fixed
+- `sandhata-docker-build` 0.1.2: the description also covers failing builds, containers that won't run and quick questions. Before this, Claude Sonnet often answered those without loading the skill.
+
+### Added
+- `sandhata-docker-build`: a troubleshooting table in `references/dockerfile.md`, with fixes that keep the image hardened.
+
 ## [0.10.2] - 2026-12-29
 
 ### Fixed

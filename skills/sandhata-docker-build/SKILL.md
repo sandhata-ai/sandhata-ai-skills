@@ -1,19 +1,20 @@
 ---
 name: sandhata-docker-build
 description: >-
-  Build, scan and publish container images the Sandhata way: hardened
+  Build, debug, scan and publish container images the Sandhata way: hardened
   multi-stage Dockerfile, a CI pipeline that lints, builds, smoke-tests and
   scans with Trivy before anything is pushed, SBOM and provenance, promotion by
-  digest and a weekly rescan. Use when the user asks to write or fix a
-  Dockerfile or .dockerignore, set up a Docker build pipeline or image publish
-  workflow, add Trivy or image scanning, shrink or harden an image, sign an
-  image or generate an SBOM, or handle a CVE found in an image. Not for
-  Kubernetes manifests, Terraform or deployment itself, not for cutting CI
-  minutes in general (use sandhata-ci-efficiency), and not for reviewing a PR
-  (use sandhata-code-review).
+  digest and a weekly rescan. Use when working on, or answering any question
+  about, a Dockerfile, .dockerignore, container image or image pipeline: finding
+  out why an image build fails or a container exits, is killed or gets permission
+  denied; writing a Dockerfile; build and publish workflows; when and how to
+  scan; shrinking or hardening an image; signing and SBOMs; and CVEs in an
+  image. Not for Kubernetes manifests, Terraform or deployment itself, not for
+  cutting CI minutes in general (use sandhata-ci-efficiency), and not for
+  reviewing a PR (use sandhata-code-review).
 metadata:
   owner: ai-practice
-  version: 0.1.1
+  version: 0.1.2
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -109,7 +110,7 @@ Not tested: the publish job (runs for the first time after merge)
 Report only what you ran. If something wasn't tested, say so.
 
 ## References
-- `references/dockerfile.md`: when writing or reviewing a Dockerfile, choosing a base image, caching, secrets or size
+- `references/dockerfile.md`: when writing or reviewing a Dockerfile, choosing a base image, caching, secrets or size, and **when a build fails or a container won't run**
 - `references/scanning.md`: Trivy policy, exceptions, SBOM, attestations and what to do if a scanner is compromised
 - `references/other-pipelines.md`: Azure DevOps and other CI, cloud registries, multi-architecture, promotion and rollback
 - `references/sources.md`: where these rules come from
