@@ -1,0 +1,5 @@
+# The same version as the build image in the Dockerfile. Upgrading is its own PR.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt", "llvm-tools"]

@@ -111,6 +111,8 @@ sandhata-ai-skills/
 │   ├── sandhata-delivery-planning/ # plans and backlogs, with a plan template in assets/
 │   ├── sandhata-solution-design/ #  design docs, ADRs, review checklist, diagrams
 │   ├── sandhata-python/         #   SKILL.md + references/ + assets/ (the fuller example)
+│   ├── sandhata-go/             #   the same shape for Go
+│   ├── sandhata-rust/           #   the same shape for Rust
 │   ├── sandhata-promptfoo-evals/ #   evals and red-teaming, with a starter suite in assets/_template/
 │   ├── sandhata-docker-build/   #   Dockerfile, workflows and the Trivy gate in assets/
 │   ├── sandhata-ci-efficiency/  #   CI workflow and change detection in assets/
@@ -160,13 +162,16 @@ sandhata-ai-skills/
 | Skill | Stack | Owner | What it does |
 |---|---|---|---|
 | [`sandhata-python`](skills/sandhata-python/SKILL.md) | Python | AI Practice | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
+| [`sandhata-go`](skills/sandhata-go/SKILL.md) | Go | AI Practice | Sandhata Go standard: toolchain (gofmt, golangci-lint), modern Go, errors, slog, config, concurrency, testing with the race detector, supply chain. Draft. |
+| [`sandhata-rust`](skills/sandhata-rust/SKILL.md) | Rust | AI Practice | Sandhata Rust standard: toolchain (clippy, cargo-deny), types and ownership, errors, tracing, config, async, no `unsafe` by default, testing, supply chain. Draft. |
 | [`sandhata-promptfoo-evals`](skills/sandhata-promptfoo-evals/SKILL.md) | LLM apps and agents | AI Practice | promptfoo eval suites and red-teaming: deterministic assertions first, calibrated graders, synthetic data, pinned promptfoo, CI release gates. Advanced tier for designing suites. |
 | [`sandhata-docker-build`](skills/sandhata-docker-build/SKILL.md) | Containers | AI Practice | Hardened Dockerfile and a build pipeline that runs after merge: lint, build once, smoke test, Trivy gate before the push, SBOM and provenance, promotion by digest, weekly rescan. Draft. |
 
 Recommended install, the mandatory set plus your stack (`--mandatory` needs `python3`):
 
 ```bash
-~/sandhata-ai-skills/scripts/install.sh --tool all --scope user --mandatory --skill sandhata-python
+# Name the language skills you need: sandhata-python, sandhata-go, sandhata-rust
+~/sandhata-ai-skills/scripts/install.sh --tool all --scope user --mandatory --skill sandhata-go --skill sandhata-rust
 ```
 
 The Claude Code plugin installs every skill. Optional skills cost nothing until a task matches them. For Claude Code and Copilot, `install.sh` also installs the `sandhata-planner` agent (read-only: enforced by tool restrictions in Claude Code, by instruction in Copilot), which runs planning and design on an advanced model. In Codex and Cursor, pick the most capable model before planning or designing.

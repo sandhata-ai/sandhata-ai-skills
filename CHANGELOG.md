@@ -2,6 +2,17 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.10.0] - 2026-12-29
+
+### Added
+- `sandhata-go` 0.1.0 (optional, adaptive tier, draft): the Python standard's shared rules applied to Go, with modern Go idioms, errors handled once, `slog`, timeouts, goroutine ownership, the race detector, 100% coverage and `govulncheck`. Templates for golangci-lint, a Makefile and a distroless Dockerfile.
+- `sandhata-rust` 0.1.0 (optional, adaptive tier, draft): the same shared rules applied to Rust, with types that rule out wrong states, `thiserror` and `anyhow`, `tracing`, redacted secrets, cancel-safe async, `unsafe` forbidden by default, 100% line coverage and `cargo deny`. Templates for `Cargo.toml` lints, clippy, cargo-deny, the toolchain, a Makefile and a distroless Dockerfile.
+- Both draw on well-known published skills, listed with their licences in each `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-docker-build` 0.1.1 points to the Go and Rust Dockerfiles.
+- The implementer agents name all three language skills, and the README install example shows how to pick them.
+
 ## [0.9.0] - 2026-12-29
 
 ### Added
