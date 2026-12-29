@@ -1,17 +1,21 @@
 ---
 name: sandhata-rust
 description: >-
-  Sandhata's Rust engineering standard: how to write, structure, test, lint,
-  secure and ship Rust code (services, libraries, CLIs) the Sandhata way. Use
-  when writing or changing Rust code, adding a crate, writing Rust tests,
-  setting up a new crate or workspace, Cargo.toml, clippy, rustfmt or
-  cargo-deny, fixing borrow-checker or lifetime errors, working with async and
-  Tokio or unsafe code, handling errors, logging, configuration or secrets in
-  Rust, or reviewing Rust changes. Not for the Docker build pipeline (use
-  sandhata-docker-build) or for other languages.
+  Sandhata's Rust engineering standard: how to write, debug, test, lint, secure
+  and ship Rust code (services, libraries, CLIs) the Sandhata way. Use when
+  working on, or answering any question about, Rust code (.rs files,
+  Cargo.toml), even if the user doesn't mention Rust. Load it before answering,
+  also for a quick question. Covers writing or changing code; finding bugs, failing or flaky
+  tests, panics and hangs; borrow-checker and lifetime errors; the best way to
+  write or structure something, or to run work concurrently with a limit;
+  choosing or adding a crate; setting up a new crate or workspace, clippy,
+  rustfmt or cargo-deny; async, Tokio and unsafe code; errors, logging,
+  configuration and secrets; and reviewing Rust changes (for a PR or diff, use
+  sandhata-code-review as well). Not for the Docker build pipeline (use
+  sandhata-docker-build) or for other languages in the same repository.
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.1.1
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -107,8 +111,8 @@ Run the repo's own commands (`make lint test`, …) rather than inventing new on
 
 - `references/project-setup.md`: when **creating a new crate or workspace**, or adding lints, a Makefile or a Dockerfile
 - `references/errors-logging-config.md`: when writing **error handling, logging, configuration, secrets or HTTP clients**
-- `references/unsafe-and-async.md`: when writing or reviewing **async code, tasks, locks, shutdown, `unsafe` or FFI**
-- `references/testing.md`: when **writing or restructuring tests**, integration-test gating or coverage
+- `references/unsafe-and-async.md`: when writing, reviewing or debugging **async code, tasks, locks, shutdown, `unsafe` or FFI**
+- `references/testing.md`: when **writing or restructuring tests, or finding a flaky one**, integration-test gating or coverage
 - `references/security-and-dependencies.md`: when **adding or upgrading crates**, handling untrusted input, or touching CI security checks
 - `references/sources.md`: where each rule comes from
 - `assets/Cargo.toml`, `assets/clippy.toml`, `assets/deny.toml`, `assets/rust-toolchain.toml`, `assets/Makefile`, `assets/Dockerfile`: starting templates for new projects

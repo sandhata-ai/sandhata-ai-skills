@@ -1,16 +1,21 @@
 ---
 name: sandhata-go
 description: >-
-  Sandhata's Go (Golang) engineering standard: how to write, structure, test,
-  lint, secure and ship Go code (services, libraries, CLIs) the Sandhata way.
-  Use when writing or changing Go code, adding a Go module dependency, writing
-  Go tests, setting up a new Go project, go.mod or golangci-lint, working with
-  goroutines, channels or context, handling errors, logging, configuration or
-  secrets in Go, or reviewing Go changes. Not for the Docker build pipeline
-  (use sandhata-docker-build) or for other languages.
+  Sandhata's Go (Golang) engineering standard: how to write, debug, test, lint,
+  secure and ship Go code (services, libraries, CLIs) the Sandhata way. Use when
+  working on, or answering any question about, Go code (.go files, go.mod), even
+  if the user doesn't mention Go. Load it before answering, also for a quick
+  question. Covers writing or changing code; finding bugs, failing or flaky
+  tests, data races, hangs and goroutine leaks; the best way to write, structure
+  or pass something, or to run work concurrently with a limit; adding a module
+  dependency; setting up a new Go project or golangci-lint; goroutines, channels
+  and context; errors, logging, configuration and secrets; and reviewing Go
+  changes (for a PR or diff, use sandhata-code-review as well). Not for the
+  Docker build pipeline (use sandhata-docker-build) or for other languages in
+  the same repository.
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.1.1
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -103,8 +108,8 @@ Run the repo's own commands (`make lint test`, …) rather than inventing new on
 
 - `references/project-setup.md`: when **creating a new project**, choosing a layout, or adding a Makefile, linter or Dockerfile
 - `references/errors-logging-config.md`: when writing **error handling, logging, configuration, secrets, HTTP clients or servers**
-- `references/concurrency.md`: when writing or reviewing **goroutines, channels, locks or shutdown**
-- `references/testing.md`: when **writing or restructuring tests**, integration-test gating or coverage
+- `references/concurrency.md`: when writing, reviewing or debugging **goroutines, channels, locks or shutdown**
+- `references/testing.md`: when **writing or restructuring tests, or finding a flaky one**, integration-test gating or coverage
 - `references/security-and-dependencies.md`: when **adding or upgrading dependencies**, handling untrusted input, or touching CI security checks
 - `references/sources.md`: where each rule comes from
 - `assets/golangci.yml`, `assets/Makefile`, `assets/Dockerfile`: starting templates for new projects
