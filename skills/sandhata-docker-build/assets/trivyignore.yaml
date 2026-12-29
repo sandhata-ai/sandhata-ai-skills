@@ -1,0 +1,7 @@
+# Save as .trivyignore.yaml. Each exception needs a statement (reason, owner,
+# ticket) and an expired_at 30 days away at most. Example:
+#   - id: CVE-2026-12345
+#     purls: ["pkg:deb/debian/libexample1"]
+#     statement: "Not reachable: we never parse this format. Owner: <team>. Ticket: <id>."
+#     expired_at: 2027-01-28
+vulnerabilities: []

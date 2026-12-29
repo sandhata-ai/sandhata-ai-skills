@@ -112,6 +112,8 @@ sandhata-ai-skills/
 │   ├── sandhata-solution-design/ #  design docs, ADRs, review checklist, diagrams
 │   ├── sandhata-python/         #   SKILL.md + references/ + assets/ (the fuller example)
 │   ├── sandhata-promptfoo-evals/ #   evals and red-teaming, with a starter suite in assets/_template/
+│   ├── sandhata-docker-build/   #   Dockerfile, workflows and the Trivy gate in assets/
+│   ├── sandhata-ci-efficiency/  #   CI workflow and change detection in assets/
 │   ├── sandhata-review-before-push/
 │   ├── sandhata-code-review/
 │   └── sandhata-secure-ai-usage/
@@ -150,6 +152,7 @@ sandhata-ai-skills/
 | [`sandhata-review-before-push`](skills/sandhata-review-before-push/SKILL.md) | Generic coding | AI Practice | Agent-written code is reviewed by a separate reviewer subagent (advanced model), and every finding is fixed before the push |
 | [`sandhata-secure-ai-usage`](skills/sandhata-secure-ai-usage/SKILL.md) | Generic coding | AI Practice | Guardrails for client data, secrets and confidentiality when using AI |
 | [`sandhata-concise`](skills/sandhata-concise/SKILL.md) | Generic coding | AI Practice | Answer first and keep chat short to save tokens, with full prose for commits, PRs, reviews, docs and security warnings. This is Sandhata's equivalent of Caveman ([why](docs/model-policy.md#concise-output)). |
+| [`sandhata-ci-efficiency`](skills/sandhata-ci-efficiency/SKILL.md) | Generic coding | AI Practice | Spends CI minutes carefully, above all on private repos: only the relevant checks per commit and PR, superseded runs cancelled, Docker builds and slow suites after merge, without dropping a safety check. Draft. |
 | [`sandhata-code-review`](skills/sandhata-code-review/SKILL.md) | Review | AI Practice | Adversarial PR review: a short verdict summary plus inline comments, 100% coverage gate, secret and `.env` checks, Sandhata hardening checklist |
 
 **Optional: install the ones for the stack you work on.**
@@ -158,6 +161,7 @@ sandhata-ai-skills/
 |---|---|---|---|
 | [`sandhata-python`](skills/sandhata-python/SKILL.md) | Python | AI Practice | Sandhata Python standard: toolchain (uv, ruff), code, errors, logging, config, testing, supply chain |
 | [`sandhata-promptfoo-evals`](skills/sandhata-promptfoo-evals/SKILL.md) | LLM apps and agents | AI Practice | promptfoo eval suites and red-teaming: deterministic assertions first, calibrated graders, synthetic data, pinned promptfoo, CI release gates. Advanced tier for designing suites. |
+| [`sandhata-docker-build`](skills/sandhata-docker-build/SKILL.md) | Containers | AI Practice | Hardened Dockerfile and a build pipeline that runs after merge: lint, build once, smoke test, Trivy gate before the push, SBOM and provenance, promotion by digest, weekly rescan. Draft. |
 
 Recommended install, the mandatory set plus your stack (`--mandatory` needs `python3`):
 

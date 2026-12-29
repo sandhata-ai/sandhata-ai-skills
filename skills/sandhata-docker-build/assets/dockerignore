@@ -1,0 +1,14 @@
+# Save as .dockerignore. Ignore everything, then allow what the image needs.
+*
+# ADAPT: match the COPY lines in the Dockerfile.
+!requirements.txt
+!app/
+
+# Never send these, even from inside an allowed folder.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/.git
+**/__pycache__
+**/*.pyc

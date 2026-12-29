@@ -2,6 +2,13 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.9.0] - 2026-12-29
+
+### Added
+- `sandhata-docker-build` 0.1.0 (optional, adaptive tier, draft): hardened Dockerfile and a build pipeline that builds once, scans that exact file with Trivy, and pushes it only if it passes. Builds run after merge, once the full test suite has passed, and on a PR only when it changes the image inputs. The scan job has a read-only token, and the scanner is pinned by digest with no Docker socket or credentials, because Trivy's releases and action tags were hijacked in March 2026. Also covers SBOM and provenance attestations, expiring vulnerability exceptions, promotion by digest and a weekly rescan. Templates for Python and GitHub Actions, with an outline for Azure DevOps.
+- `sandhata-ci-efficiency` 0.1.0 (mandatory, generic coding, adaptive tier, draft): what to run on each commit, PR and merge so that CI minutes are spent carefully, above all on private repositories. Relevant checks only, superseded runs cancelled, few jobs (each is billed as whole minutes), Docker builds and slow suites after merge, and required checks that never get stuck on pending. Includes a CI workflow template, a change-detection script that runs everything when unsure, and commands to measure billed minutes.
+- `tests/test_scan_image.py` and `tests/test_changed_areas.py` for the two new scripts.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added
