@@ -1,0 +1,176 @@
+# Sandhata template: build, scan, then publish. Lines marked ADAPT need your values.
+# After a merge, your CI workflow calls it once the full test suite has passed, so a
+# red main never publishes. Add this job to that workflow (ADAPT "ci" to its test job):
+#
+#   image:
+#     needs: ci
+#     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+#     permissions:
+#       contents: read
+#       packages: write
+#       id-token: write
+#       attestations: write
+#     uses: ./.github/workflows/docker-build.yml
+#
+# A pull request runs it only when it changes the image inputs. Don't make it a
+# required check: path-filtered checks stay pending on other PRs.
+name: Docker build
+
+on:
+  workflow_call:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: # ADAPT: what can break the build or bring in a vulnerability
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - .trivyignore.yaml
+      - scripts/scan-image.sh
+      - .github/workflows/docker-build.yml
+
+permissions: {}
+
+# A newer commit cancels a PR's older run. On main a running build finishes, and
+# only the newest waiting one runs next.
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and scan
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04 # ADAPT: ubuntu-24.04-arm if you deploy to arm64
+    timeout-minutes: 20
+    permissions:
+      contents: read # no registry access here: this job runs untrusted code
+    outputs:
+      sha256: ${{ steps.checksum.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile
+        run: |
+          docker run --rm -i --network none \
+            hadolint/hadolint@sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569 \
+            hadolint --failure-threshold warning - < Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - name: Build to a file
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          outputs: type=docker,dest=image.tar
+          tags: app:candidate
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          provenance: false # added by the publish job, against the pushed digest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Before any third-party tool sees the file, so later changes are detected.
+      - name: Record the checksum
+        id: checksum
+        run: echo "sha256=$(sha256sum image.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke test as a locked-down, non-root container
+        run: |
+          docker load --input image.tar
+          user=$(docker image inspect app:candidate --format '{{.Config.User}}')
+          if [[ ! "$user" =~ ^[1-9][0-9]*(:[0-9]+)?$ ]]; then
+            echo "::error::USER must be a numeric, non-root ID (found '$user')"
+            exit 1
+          fi
+          # ADAPT: a command that proves the app loads without network or config.
+          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges app:candidate python -c "import app"
+
+      - name: Scan (blocks the publish)
+        run: bash scripts/scan-image.sh image.tar scan-results
+
+      - name: Keep the scan results
+        if: ${{ !cancelled() && hashFiles('scan-results/*') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-results
+          path: scan-results/
+          retention-days: 90
+
+      - name: Hand the image to the publish job
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: image.tar
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04 # ADAPT: match the build job
+    timeout-minutes: 15
+    permissions:
+      packages: write # push to GHCR
+      id-token: write # sign the attestations
+      attestations: write
+    env:
+      # Private repositories need GitHub Enterprise Cloud for attestations.
+      ATTEST: ${{ github.event.repository.visibility == 'public' || vars.ATTEST_IMAGES == 'true' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: scan-results
+          path: scan-results
+
+      - name: Check this is the image that was scanned
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: echo "$EXPECTED  image.tar" | sha256sum --check --strict
+
+      - name: Push
+        id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}" # ADAPT: your registry
+          tag="sha-$GITHUB_SHA"
+          docker load --input image.tar
+          docker tag app:candidate "$image:$tag"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$image:$tag"
+          digest=$(docker buildx imagetools inspect "$image:$tag" --format '{{.Manifest.Digest}}')
+          { echo "image=$image"; echo "digest=$digest"; } >> "$GITHUB_OUTPUT"
+          echo "Published \`$image@$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the build
+        if: env.ATTEST == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the SBOM
+        if: env.ATTEST == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: scan-results/sbom.cdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Sign out of the registry
+        if: always()
+        run: docker logout ghcr.io

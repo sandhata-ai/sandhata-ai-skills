@@ -1,0 +1,117 @@
+# Sandhata template: relevant checks only, in one job. Lines marked ADAPT need
+# your values. Safe to make "CI" a required check: it always starts, and decides
+# inside the job what to run. The Docker build runs after merge, once CI has passed.
+name: CI
+
+on:
+  pull_request: # no path filter: a filtered required check blocks the merge
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group: # without it, a merge queue waits for this check until it times out
+  # The full suite, once per merge. Keep it: PRs only test the areas they change.
+  # ADAPT: with a merge queue, merge_group has just run the full suite on the same
+  # commit, so the push run can be cut down to what the image job needs.
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "*.md"] # ADAPT: only paths that need no test and no image
+  schedule: # new advisories appear for dependencies nobody has changed
+    - cron: "41 4 * * 1"
+
+permissions:
+  contents: read
+
+# A newer commit cancels a PR's older run. Runs on main are never cancelled midway.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # adds pipefail, so a failure on the left of a pipe isn't lost
+
+jobs:
+  ci: # one job, because each job is billed as at least a whole minute
+    name: CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15 # ADAPT: about twice the normal time
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the PR's merge commit and its parents
+          persist-credentials: false
+
+      # Always runs, whatever changed, and on draft PRs too.
+      - name: Secret scan
+        run: python3 scripts/check_pr_hygiene.py --all # ADAPT: your secret scan
+
+      # Fail rather than skip: a green check from a draft would still count for a
+      # moment after it's marked ready. A draft can't be merged anyway.
+      - name: Stop here on a draft PR
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::Draft PR: only the secret scan ran. Mark it ready to run the full checks."
+          exit 1
+
+      # On a PR, HEAD is the merge commit and HEAD^1 is the target branch.
+      - name: Find what changed
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          range=(--all)
+          if [[ "$EVENT" == "pull_request" ]]; then range=(HEAD^1 HEAD); fi
+          areas="$(bash scripts/changed-areas.sh "${range[@]}")"
+          # A missing answer would skip the tests and still pass, so fail instead.
+          for area in python frontend; do # ADAPT: every area in changed-areas.sh
+            grep -qxE "$area=(true|false)" <<<"$areas" || { echo "::error::changed-areas.sh gave no answer for $area"; exit 1; }
+          done
+          echo "$areas" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Static analysis (new findings only)
+        if: steps.changed.outputs.python == 'true' || steps.changed.outputs.frontend == 'true'
+        run: pipx run semgrep==1.190.0 scan --config p/default --metrics=off --error --baseline-commit HEAD^1
+
+      - name: Set up Python
+        if: steps.changed.outputs.python == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13" # ADAPT
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      # Cheapest check first, so a failure stops the job early.
+      - name: Python checks
+        if: steps.changed.outputs.python == 'true'
+        run: | # ADAPT: your commands
+          pip install --require-hashes -r requirements-dev.txt
+          ruff check .
+          ruff format --check .
+          pytest --cov --cov-fail-under=100
+          pip-audit -r requirements.txt
+
+      - name: Set up Node
+        if: steps.changed.outputs.frontend == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24" # ADAPT
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Frontend checks
+        if: steps.changed.outputs.frontend == 'true'
+        working-directory: web
+        run: | # ADAPT: your commands
+          npm ci
+          npm audit --audit-level=high
+          npm run lint
+          npm test
+
+  # ADAPT: remove this job if the repo ships no image. The file it calls comes from
+  # the sandhata-docker-build skill. It's skipped when the job above fails.
+  image:
+    name: Image
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/docker-build.yml

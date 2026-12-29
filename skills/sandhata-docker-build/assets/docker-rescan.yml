@@ -1,0 +1,52 @@
+# Sandhata template: scan the deployed image every week, because new advisories
+# appear for images nobody has rebuilt. If the Scan step fails: rebuild and redeploy.
+# Before the first run, promote an image to the "production" tag, or set the
+# repository variable RESCAN_IMAGE to the image you deploy.
+name: Docker rescan
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rescan:
+    runs-on: ubuntu-24.04 # ADAPT: ubuntu-24.04-arm if you deploy to arm64
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Sign out before the scanner starts, so it never sees the credentials.
+      - name: Fetch the deployed image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESCAN_IMAGE: ${{ vars.RESCAN_IMAGE }}
+        run: |
+          image="${RESCAN_IMAGE:-ghcr.io/${GITHUB_REPOSITORY,,}:production}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          pulled=true
+          docker pull "$image" || pulled=false
+          docker logout ghcr.io
+          if [[ "$pulled" == false ]]; then
+            echo "::error::Can't pull $image. Promote an image to that tag, or set the RESCAN_IMAGE variable."
+            exit 1
+          fi
+          docker save "$image" --output image.tar
+          echo "Scanning \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan
+        run: bash scripts/scan-image.sh image.tar scan-results
+
+      - name: Keep the scan results
+        if: ${{ !cancelled() && hashFiles('scan-results/*') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scan-results
+          path: scan-results/
