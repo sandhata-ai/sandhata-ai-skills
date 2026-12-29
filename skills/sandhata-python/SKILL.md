@@ -1,15 +1,22 @@
 ---
 name: sandhata-python
 description: >-
-  Sandhata's Python engineering standard: how to write, structure, test, lint,
+  Sandhata's Python engineering standard: how to write, debug, test, lint,
   secure and ship Python code (services, libraries, scripts) the Sandhata way.
-  Use when writing or changing Python code, adding a Python dependency, writing
-  pytest tests, setting up a new Python project or pyproject.toml, configuring
-  ruff/uv, handling errors, logging, configuration or secrets in Python, or
-  reviewing Python changes. Not for notebooks-only data exploration.
+  Use when working on, or answering any question about, Python code (.py files,
+  pyproject.toml), even if the user doesn't mention Python. Load it before
+  answering or investigating, also for a quick question. Covers finding out why
+  code or a test fails, hangs, is slow or is flaky, and fixing it; writing or
+  changing code; the best way to write, structure or pass something, or to run
+  work concurrently with a limit; adding a dependency; setting up a new Python
+  project, pyproject.toml, ruff or uv; pytest; async code; errors, logging,
+  configuration and secrets; and reviewing Python changes (for a PR or diff, use
+  sandhata-code-review as well). Not for notebooks-only data exploration, the
+  Docker build pipeline (use sandhata-docker-build) or other languages in the
+  same repository.
 metadata:
   owner: ai-practice
-  version: 0.4.1
+  version: 0.4.2
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -97,8 +104,8 @@ Run the repo's own commands (`make lint test APP=…`, `uv run pytest`, …) rat
 ## References: read when needed
 
 - `references/project-setup.md`: when **creating a new project**, adding pyproject, ruff, uv or Makefile setup, or choosing a layout
-- `references/testing.md`: when **writing or restructuring tests**, fixtures, integration-test gating or coverage
-- `references/errors-logging-config.md`: when writing **error handling, logging, configuration, secrets or HTTP clients**
+- `references/testing.md`: when **writing or restructuring tests, or finding a flaky one**, fixtures, integration-test gating or coverage
+- `references/errors-logging-config.md`: when writing **error handling, logging, configuration, secrets, HTTP clients or async code**, or debugging a hang, a timeout or slow code
 - `references/security-and-dependencies.md`: when **adding or upgrading dependencies**, touching CI security checks or containers
 - `references/sources.md`: where each rule comes from
 - `assets/pyproject.toml`, `assets/ruff.toml`: starting templates for new projects
