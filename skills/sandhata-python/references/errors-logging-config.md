@@ -79,3 +79,24 @@ def shown(url: str) -> str:
 - Don't block the event loop. Wrap blocking I/O in `asyncio.to_thread`, or use an async client.
 - Apply timeouts with `asyncio.timeout(…)` (3.11+) or the client's own timeout.
 - Cancel and await background tasks on shutdown. Don't leave orphaned tasks.
+- **Limit how much runs at once.** A `TaskGroup` waits for its tasks and cancels the rest when one fails. It raises an `ExceptionGroup`, so catch it with `except*`:
+
+```python
+async def sync_all(client: httpx.AsyncClient, tenant_ids: Iterable[str]) -> None:
+    """Sync every tenant, at most five at a time."""
+    limit = asyncio.Semaphore(5)
+
+    async def sync(tenant_id: str) -> None:
+        async with limit:
+            await sync_tenant(client, tenant_id)
+
+    async with asyncio.TaskGroup() as tasks:  # 3.11+
+        for tenant_id in tenant_ids:
+            tasks.create_task(sync(tenant_id))
+```
+
+- Looking for a hang: check first for a call without a timeout or a blocking call in async code. `PYTHONASYNCIODEBUG=1` logs calls that block the loop, and `faulthandler.dump_traceback_later(30)` shows the line of a blocking call or stuck thread. It can't see a coroutine that is waiting for something: for that, print every task with `for task in asyncio.all_tasks(): task.print_stack()`.
+
+## Slow code
+
+Measure before you change anything, with `python -m cProfile -s cumulative` or the repo's own profiler. Most slow services wait on I/O: look for queries or requests inside a loop before tuning Python code. Give the numbers before and after in the PR.

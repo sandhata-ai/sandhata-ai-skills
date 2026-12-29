@@ -74,5 +74,7 @@ uv run pytest -q --cov=<pkg> --cov-report=term:skip-covered --cov-report=html
 
 ## Flakiness
 
+- **Reproduce it before you fix it,** by repeating the one test: `for i in $(seq 50); do uv run pytest -q <test> || break; done`. If it only fails in the full suite, look for state shared between tests.
+- The usual causes are time, ordering, shared state and the network. Don't assert that something took less than a number of milliseconds. Pass the clock in instead.
 - A timeout on a loaded CI machine isn't a product failure. Use generous timeouts in tests and deterministic waits (readiness lines, polling with a deadline).
 - Fix or quarantine a flaky test with an issue link in the PR. Never leave it to fail randomly.
