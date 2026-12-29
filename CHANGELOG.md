@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.10.1] - 2026-12-29
+
+### Fixed
+- `sandhata-go` 0.1.1 and `sandhata-rust` 0.1.1: the descriptions now also cover debugging, flaky tests and quick "what's the best way to…" questions, and apply when the user doesn't name the language. Before this, Claude Sonnet often answered those without loading the skill. They also point to `sandhata-code-review` for PR reviews, and leave other languages in a mixed repository alone.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added
