@@ -1,0 +1,75 @@
+# Sandhata starting configuration for golangci-lint v2. Save as .golangci.yml.
+# The version is pinned in the Makefile. CI must use the same one.
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    # Errors
+    - errorlint # errors.Is and errors.As, not == or type assertions
+    - nilerr # returning nil although err isn't nil
+    - forcetypeassert # x.(T) without ok
+    # Resources and context
+    - bodyclose # unclosed response bodies
+    - contextcheck # a context that isn't passed on
+    - noctx # requests without a context
+    - rowserrcheck # rows.Err() not checked
+    - sqlclosecheck # unclosed rows and statements
+    # Security
+    - gosec
+    # House rules
+    - forbidigo # see below
+    - gochecknoinits
+    - modernize # older idioms, for the version in go.mod
+    - nolintlint # a suppression names its linter and says why
+    - revive # exported names are documented
+    - sloglint
+  settings:
+    errcheck:
+      check-type-assertions: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: use log/slog
+        - pattern: ^print(ln)?$
+          msg: use log/slog
+        - pattern: ^log\.(Print|Fatal|Panic).*$
+          msg: use log/slog, and exit only in main
+        - pattern: ^http\.(DefaultClient|Get|Head|Post|PostForm)$
+          msg: it has no timeout, use your own http.Client
+        - pattern: ^os\.(Exit|Getenv|LookupEnv)$
+          msg: only in main, which passes values in
+    gosec:
+      config:
+        global:
+          nosec: true # ignore "#nosec", so every suppression goes through nolintlint
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: context-as-argument
+    sloglint:
+      static-msg: true
+  exclusions:
+    # Without this list, golangci-lint would hide some missing doc comments.
+    presets: []
+    rules:
+      - path: ^cmd/ # ADAPT: a CLI prints its results
+        linters: [forbidigo]
+      - path: _test\.go$
+        linters: [bodyclose, forbidigo, gosec, noctx, revive]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  # Report everything. The defaults hide repeated findings, and all but one per line.
+  uniq-by-line: false
+  max-issues-per-linter: 0
+  max-same-issues: 0
