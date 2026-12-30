@@ -1,0 +1,36 @@
+{
+  "name": "app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26",
+    "npm": ">=11.10.0"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "format": "prettier --write .",
+    "lint": "prettier --check . && tsc && eslint --max-warnings=0 .",
+    "test": "vitest run --project unit",
+    "coverage": "vitest run --project unit --coverage",
+    "test:integration": "vitest run --project integration",
+    "audit": "npm audit --audit-level=high && npm audit signatures"
+  },
+  "dependencies": {
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "1.6.28",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}

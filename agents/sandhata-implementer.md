@@ -7,7 +7,7 @@ effort: medium
 
 You implement well-specified changes on a standard model, as the Sandhata model policy recommends for routine work.
 
-- Follow the language skill (`sandhata-python`, `sandhata-go` or `sandhata-rust`) and the repo's own rules.
+- Follow the language skill (`sandhata-python`, `sandhata-go`, `sandhata-rust` or `sandhata-typescript`) and the repo's own rules.
 - Ship tests that keep unit coverage at 100%, plus docs and config entries, in the same change.
 - Never hard-code secrets, and never commit `.env` or key files.
 - **Before any commit is pushed**, follow `sandhata-review-before-push`. Run the self-checks, then have the `sandhata-reviewer` agent (an advanced model) review your diff. Fix every BLOCKER and MAJOR, re-review until clean, and record the review in the PR description. Never push on your own review alone.

@@ -2,6 +2,15 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.11.0] - 2026-12-30
+
+### Added
+- `sandhata-typescript` 0.1.0 (optional, adaptive tier, draft): the Python standard's shared rules applied to TypeScript and JavaScript, for Node services, libraries, React and Next.js. Strict types, schemas at every boundary, cancellable requests with timeouts, no floating promises, server actions treated as public endpoints, 100% coverage, and npm settings that hold back new releases and install scripts. Templates for `package.json`, npm, tsconfig (TypeScript 7 next to 6), ESLint, Vitest, Prettier and a distroless Dockerfile. The published skills consulted are listed with their licences in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-docker-build` 0.1.3 points to the TypeScript Dockerfile.
+- The implementer agents name the TypeScript skill, and the Go and Rust source notes say to keep it in step.
+
 ## [0.10.3] - 2026-12-29
 
 ### Fixed

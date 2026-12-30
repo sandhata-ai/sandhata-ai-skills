@@ -24,6 +24,7 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-python` | adaptive | Advanced for design-level, cross-cutting or risky changes; standard for routine, well-specified changes |
 | `sandhata-go` | adaptive | As for Python; concurrency, `unsafe` and cgo are advanced |
 | `sandhata-rust` | adaptive | As for Python; concurrency, `unsafe`, FFI and public API design are advanced |
+| `sandhata-typescript` | adaptive | As for Python; server actions that change data, concurrency and a library's public types are advanced |
 | `sandhata-secure-ai-usage` | adaptive | Follows the tier of the task it guards |
 | `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
 | `sandhata-delivery-planning` | advanced | Pins `model: opus`. Delegates to the `sandhata-planner` agent (read-only: enforced in Claude Code, by instruction in Copilot) when not on an advanced model. |
