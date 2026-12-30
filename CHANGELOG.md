@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.14.0] - 2026-12-30
+
+### Added
+- `sandhata-access-control` 0.1.0 (optional, advanced tier, draft): tenancy, roles and permissions, sessions, tokens, API keys, staff access and row-level security. Templates: Postgres policies whose foreign keys carry the tenant, a database check for CI that fails when the service's login could get round the policies, and FastAPI access checks with tests for every route, role and a second tenant. The published skills consulted are listed with their licences in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-code-review` 0.3.4 and `sandhata-test-automation` 0.1.1 point to it.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added
