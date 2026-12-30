@@ -29,6 +29,7 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
 | `sandhata-delivery-planning` | advanced | Pins `model: opus`. Delegates to the `sandhata-planner` agent (read-only: enforced in Claude Code, by instruction in Copilot) when not on an advanced model. |
 | `sandhata-solution-design` | advanced | Pins `model: opus`. Same delegation as planning. |
+| `sandhata-test-automation` | adaptive | Standard for adding tests to a working suite; advanced for a test strategy, load test design and results, auth, tenancy or money, and hard flaky tests |
 | `sandhata-promptfoo-evals` | advanced to design suites, standard to run them | Pins `model: opus`, so running it by name in Claude Code uses Opus. Run an existing suite on a standard model. |
 | `sandhata-docker-build` | adaptive | Standard for template use and base image bumps; advanced for publish permissions, signing, the scan gate or a vulnerability exception |
 | `sandhata-ci-efficiency` | adaptive | Standard for routine workflow edits; advanced for required checks, permissions, secrets or whether a safety check runs |

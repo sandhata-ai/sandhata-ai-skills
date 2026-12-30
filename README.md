@@ -114,6 +114,7 @@ sandhata-ai-skills/
 │   ├── sandhata-go/             #   the same shape for Go
 │   ├── sandhata-rust/           #   the same shape for Rust
 │   ├── sandhata-typescript/     #   the same shape for TypeScript, Node, React and Next.js
+│   ├── sandhata-test-automation/ #  Playwright, Schemathesis and k6 templates in assets/
 │   ├── sandhata-promptfoo-evals/ #   evals and red-teaming, with a starter suite in assets/_template/
 │   ├── sandhata-docker-build/   #   Dockerfile, workflows and the Trivy gate in assets/
 │   ├── sandhata-ci-efficiency/  #   CI workflow and change detection in assets/
@@ -166,6 +167,7 @@ sandhata-ai-skills/
 | [`sandhata-go`](skills/sandhata-go/SKILL.md) | Go | AI Practice | Sandhata Go standard: toolchain (gofmt, golangci-lint), modern Go, errors, slog, config, concurrency, testing with the race detector, supply chain. Draft. |
 | [`sandhata-rust`](skills/sandhata-rust/SKILL.md) | Rust | AI Practice | Sandhata Rust standard: toolchain (clippy, cargo-deny), types and ownership, errors, tracing, config, async, no `unsafe` by default, testing, supply chain. Draft. |
 | [`sandhata-typescript`](skills/sandhata-typescript/SKILL.md) | TypeScript, Node, React, Next.js | AI Practice | Sandhata TypeScript standard: toolchain (typescript-eslint, Vitest), strict types, schemas at every boundary, errors, pino, config, async, React and server actions, testing, npm supply chain. Draft. |
+| [`sandhata-test-automation`](skills/sandhata-test-automation/SKILL.md) | Browser, API and load tests | AI Practice | Which test at which level, and how to run it safely: Playwright, Schemathesis and k6 templates that stay on a local address unless someone changes that on purpose, tenancy tests, a method for flaky tests, load tests with agreed targets. Draft. |
 | [`sandhata-promptfoo-evals`](skills/sandhata-promptfoo-evals/SKILL.md) | LLM apps and agents | AI Practice | promptfoo eval suites and red-teaming: deterministic assertions first, calibrated graders, synthetic data, pinned promptfoo, CI release gates. Advanced tier for designing suites. |
 | [`sandhata-docker-build`](skills/sandhata-docker-build/SKILL.md) | Containers | AI Practice | Hardened Dockerfile and a build pipeline that runs after merge: lint, build once, smoke test, Trivy gate before the push, SBOM and provenance, promotion by digest, weekly rescan. Draft. |
 

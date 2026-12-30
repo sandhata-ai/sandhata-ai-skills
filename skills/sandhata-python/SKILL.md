@@ -16,7 +16,7 @@ description: >-
   same repository.
 metadata:
   owner: ai-practice
-  version: 0.4.2
+  version: 0.4.3
   status: draft
   model-tier: adaptive
   adoption: optional
