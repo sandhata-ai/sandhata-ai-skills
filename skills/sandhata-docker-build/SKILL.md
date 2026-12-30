@@ -9,12 +9,13 @@ description: >-
   out why an image build fails or a container exits, is killed or gets permission
   denied; writing a Dockerfile; build and publish workflows; when and how to
   scan; shrinking or hardening an image; signing and SBOMs; and CVEs in an
-  image. Not for Kubernetes manifests, Terraform or deployment itself, not for
+  image. Not for Kubernetes manifests, Terraform or deployment itself (use
+  sandhata-cloud-deploy), not for
   cutting CI minutes in general (use sandhata-ci-efficiency), and not for
   reviewing a PR (use sandhata-code-review).
 metadata:
   owner: ai-practice
-  version: 0.1.3
+  version: 0.1.4
   status: draft
   model-tier: adaptive
   adoption: optional

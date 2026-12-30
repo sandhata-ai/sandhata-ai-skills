@@ -1,0 +1,130 @@
+# Plan one environment, wait for approval, and apply exactly that plan. Called by terraform.yml.
+# Copy to .github/workflows/.
+name: Terraform for one environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  DIR: infra/envs/${{ inputs.environment }}
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  plan:
+    # Planning runs code from the branch, so this account can only read. A fork gets no sign-in.
+    # The first two conditions: an environment without changes must not stop the next one.
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}-plan
+    concurrency:
+      group: terraform-plan-${{ inputs.environment }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      name: ${{ steps.save.outputs.name }}
+      sha256: ${{ steps.save.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.SERVICE_ACCOUNT }}
+      - name: Check the code
+        run: |
+          terraform fmt -check -recursive infra
+          terraform -chdir="$DIR" init -lockfile=readonly
+          terraform -chdir="$DIR" validate
+      - name: Plan
+        id: plan
+        run: |
+          # This account can't write the lock. The apply takes it, and refuses a plan that is out of date.
+          code=0
+          terraform -chdir="$DIR" plan -lock=false -detailed-exitcode -out="$RUNNER_TEMP/tfplan" || code=$?
+          case "$code" in
+            0) echo "changes=false" >> "$GITHUB_OUTPUT" ;;
+            2) echo "changes=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - name: Look for deletions and open doors
+        run: |
+          options="--approved=$DIR/approved-changes.txt"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --refuse-unused
+          fi
+          terraform -chdir="$DIR" show -json "$RUNNER_TEMP/tfplan" | python3 scripts/check_plan.py "$options" "$@"
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: github.event_name == 'push' && steps.plan.outputs.changes == 'true'
+      - name: Keep the plan for the approval
+        id: save
+        if: github.event_name == 'push' && steps.plan.outputs.changes == 'true'
+        env:
+          BUCKET: ${{ vars.PLANS_BUCKET }}
+        run: |
+          # In a private bucket and not as an artifact, because a plan holds secrets in clear text.
+          name="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          gcloud storage cp "$RUNNER_TEMP/tfplan" "gs://$BUCKET/$name"
+          sum=$(sha256sum "$RUNNER_TEMP/tfplan" | cut -d' ' -f1)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+
+  apply:
+    needs: plan
+    if: ${{ !cancelled() && !failure() && github.event_name == 'push' && needs.plan.outputs.name != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}-infra # waits here until somebody has read the plan above
+    concurrency:
+      group: terraform-apply-${{ inputs.environment }}
+      cancel-in-progress: false # an apply that is cut off leaves a locked state and half a change
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Apply the plan that was approved
+        env:
+          BUCKET: ${{ vars.PLANS_BUCKET }}
+          NAME: ${{ needs.plan.outputs.name }}
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          gcloud storage cp "gs://$BUCKET/$NAME" "$RUNNER_TEMP/tfplan"
+          echo "$SHA256  $RUNNER_TEMP/tfplan" | sha256sum --check --quiet
+          terraform -chdir="$DIR" init -lockfile=readonly
+          # Has anybody deployed, or changed something by hand, since the plan was made? This would undo it.
+          # Plan again and compare. The files hold secrets, and go with the runner.
+          terraform -chdir="$DIR" plan -lock-timeout=5m -out="$RUNNER_TEMP/fresh" > /dev/null
+          terraform -chdir="$DIR" show -json "$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/approved.json"
+          terraform -chdir="$DIR" show -json "$RUNNER_TEMP/fresh" |
+            python3 scripts/check_plan.py --same-as "$RUNNER_TEMP/approved.json"
+          terraform -chdir="$DIR" apply -lock-timeout=5m "$RUNNER_TEMP/tfplan"

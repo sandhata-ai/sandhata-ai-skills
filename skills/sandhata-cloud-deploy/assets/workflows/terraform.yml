@@ -1,0 +1,39 @@
+# Plan on pull requests. On main, plan again, wait for approval, and apply exactly that plan: staging
+# first, then production. Copy to .github/workflows/, with terraform-one.yml.
+#
+# Set up first: the bootstrap in each environment's own project, and for each environment the GitHub
+# environments NAME, NAME-infra and NAME-plan with the variables that it prints. Give production and
+# production-infra required reviewers, only the main branch, and no bypass for administrators. If your
+# GitHub plan has no required reviewers for private repositories, see references/pipeline.md before you
+# use this.
+name: Terraform
+
+on:
+  pull_request:
+    paths: ["infra/**", "scripts/check_plan.py", ".github/workflows/terraform*.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "scripts/check_plan.py", ".github/workflows/terraform*.yml"]
+
+permissions: {}
+
+jobs:
+  staging: # ADAPT: one job for each folder in infra/envs/
+    uses: ./.github/workflows/terraform-one.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: staging
+
+  production:
+    needs: staging
+    # Staging's apply is skipped on pull requests, and if staging has no changes. Without this line, GitHub
+    # would then skip production as well. If staging fails or is rejected, production still doesn't run.
+    if: ${{ !cancelled() && !failure() }}
+    uses: ./.github/workflows/terraform-one.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: production
