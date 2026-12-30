@@ -14,7 +14,7 @@ description: >-
   reviewing a PR (use sandhata-code-review).
 metadata:
   owner: ai-practice
-  version: 0.1.2
+  version: 0.1.3
   status: draft
   model-tier: adaptive
   adoption: optional
@@ -50,7 +50,7 @@ Routine work (a new service from the template, a base image bump) is standard-ti
 Read the existing Dockerfile, `.dockerignore`, CI files, lockfiles and deploy config. Find the runtime version, the registry, the target CPU architecture, and how the app starts. Extend the repo's own pipeline rather than adding a second one.
 
 ### 2. Dockerfile
-Start from `assets/Dockerfile` (Python) and `assets/dockerignore` (save it as `.dockerignore`). For Go and Rust, start from the `Dockerfile` in the `assets/` of `sandhata-go` or `sandhata-rust`. For other stacks, keep the structure and follow `references/dockerfile.md`.
+Start from `assets/Dockerfile` (Python) and `assets/dockerignore` (save it as `.dockerignore`). For Go, Rust and TypeScript, start from the `Dockerfile` in the `assets/` of `sandhata-go`, `sandhata-rust` or `sandhata-typescript`. For other stacks, keep the structure and follow `references/dockerfile.md`.
 
 ### 3. Pipeline
 Copy these into the repo, then adapt every line marked `ADAPT`:

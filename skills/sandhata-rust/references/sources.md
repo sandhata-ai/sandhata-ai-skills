@@ -3,7 +3,7 @@
 Written in December 2026. All the text here is original. No published skill was copied.
 
 ## Sandhata
-`sandhata-python` supplied the structure and the rules that don't depend on the language: rule zero, errors and log hygiene, timeouts, configuration and secrets, money, 100% coverage, opt-in integration tests, CI security checks, pre-push review. **Keep the shared rules in step:** if one changes there, change it here and in `sandhata-go`.
+`sandhata-python` supplied the structure and the rules that don't depend on the language: rule zero, errors and log hygiene, timeouts, configuration and secrets, money, 100% coverage, opt-in integration tests, CI security checks, pre-push review. **Keep the shared rules in step:** if one changes there, change it here, in `sandhata-go` and in `sandhata-typescript`.
 
 ## Published Rust skills consulted
 

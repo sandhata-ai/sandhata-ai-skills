@@ -1,0 +1,12 @@
+# Needs npm 11.10 or later: older versions ignore these settings with only a warning.
+# Save as .npmrc in the project root and commit it. Never put a token in it.
+# Ignore releases younger than this many days: hijacked ones are usually pulled quickly.
+min-release-age=3
+# Dependencies don't get to run code at install time. npm 12 blocks this by default,
+# and there you can drop this line and use `npm approve-scripts` for the exceptions.
+# This also turns off your own hooks (prebuild, prepack, prepare), so call those steps yourself.
+ignore-scripts=true
+# No dependencies straight from git.
+allow-git=none
+save-exact=true
+engine-strict=true
