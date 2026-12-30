@@ -12,6 +12,8 @@ Each item is a class of gap Sandhata has seen in real codebases. Check every cha
 - [MAJOR] A secret passed on the command line, or printed in logs or errors.
 
 ## 2. Authentication, authorisation and tenancy
+The full rules, fixes and templates are in `sandhata-access-control`.
+
 - [BLOCKER] A new route, webhook or WebSocket **without authentication**. Webhooks verify an HMAC or the provider signature, and sockets verify a short-lived signed token, on every request, in every environment.
 - [BLOCKER] **Cross-tenant access**: an organisation or tenant ID taken from the request body, path or query instead of the verified identity, or an object loaded by ID without an org-scope check. Use the shared org-scope dependency, not a local helper.
 - [BLOCKER] Signature or permission checks that can be switched off per environment, or that are "warn only".

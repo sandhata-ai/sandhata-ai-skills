@@ -34,7 +34,7 @@ API_TEST_TOKEN=<token of a test user> uvx schemathesis@4.36.5 run http://127.0.0
 
 - **It creates, changes and deletes data.** Throwaway instance only. Copy `assets/schemathesis.toml`, and disable operations that reach people or cost money.
 - **It finds missing sign-in only for operations that declare their security scheme in the schema.** An endpoint that forgot both looks public. That's why the table of routes above is still needed.
-- It knows nothing about tenants. Write those tests yourself.
+- It knows nothing about tenants. Write those tests yourself, starting from the template in `sandhata-access-control`.
 - **Read the summary, not only the exit code.** If nearly everything returned 401 or 404, it tested little, and it still exits with 0. The template's `fail-on = ["missing_auth"]` turns the 401 case into a failure. Exit code 2 means it couldn't do its job.
 - A failure can mean that the schema is wrong and not the code. For example, JSON Schema counts `1.0` as an integer and a strict parser doesn't. Fix whichever is wrong. Switch off a check only for one operation, with the reason.
 - Record the seed it prints, so that a failure can be repeated with `--seed`.
