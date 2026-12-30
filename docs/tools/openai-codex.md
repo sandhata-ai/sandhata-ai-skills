@@ -111,7 +111,7 @@ Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a r
 python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool codex
 ```
 
-Then run `/hooks` in Codex once and trust them. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+Then run `/hooks` in Codex once and trust them. Commit `.sandhata/hooks/` and the config. They also block a push until a reviewer has approved the code. What the hooks do and their limits are in [hooks.md](../hooks.md).
 
 ## Troubleshooting
 

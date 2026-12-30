@@ -10,7 +10,7 @@ The repo's own definition of done applies first, then the language skill's (for 
 - [ ] Unit tests added or updated, **100% unit test coverage on changed lines and for the package total**; a bug fix has a regression test; the suite passes
 - [ ] **No secrets** in code, config, prompts, tests or docs; no `.env`, key or credential files committed; secret scan clean
 - [ ] Docs updated in the same change: README or ARCHITECTURE when behaviour, endpoints, config or structure change; CHANGELOG where the repo keeps one
-- [ ] Independent pre-push review clean (`sandhata-review-before-push`) and recorded in the PR (docs-only and comment-only changes excepted, as that skill allows)
+- [ ] Independent pre-push review clean (`sandhata-review-before-push`) and recorded in the PR (changes to documentation files alone excepted, as that skill allows)
 - [ ] PR is small enough to review (about 400 changed lines or fewer), titled as a Conventional Commit, linked to its issue
 
 ## When the change touches...

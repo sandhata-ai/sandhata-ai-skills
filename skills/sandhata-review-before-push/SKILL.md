@@ -1,15 +1,19 @@
 ---
 name: sandhata-review-before-push
 description: >-
-  Mandatory loop for AI agents that write code: before any commit is pushed,
-  hand the change to an independent reviewer subagent (a different, preferably
-  advanced, model), address every finding, and repeat until the reviewer finds
-  no blockers. Use whenever you, the AI agent, have generated or changed code
-  and are about to commit, push, open a PR or say the work is done, in any
-  language. Not for reviewing someone else's PR (use sandhata-code-review).
+  Sandhata's mandatory step between changing code and pushing it: an independent
+  reviewer subagent (a different, preferably advanced, model) reviews the change,
+  you fix every finding, and only then do you push. Use whenever the user asks
+  you to change, add or fix code and then commit, push or open a PR, to push or
+  open a PR for work that is already there, or when you have changed code and
+  are about to say it is done. Load it before the first git commit or git push,
+  also for a one-line change and in any language; load it as well as the
+  language skill. Not for reviewing someone else's PR or a branch the user only
+  wants reviewed (use sandhata-code-review), and not for questions about code or
+  git history.
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.2.0
   status: draft
   model-tier: adaptive
   adoption: mandatory
@@ -18,6 +22,8 @@ metadata:
 # Review before push
 
 **The rule:** code an agent writes is never pushed on its author's word alone. A second agent, the **reviewer**, runs on a **different model, preferably an advanced one**, and reviews the change. The author addresses every finding **before** the push.
+
+**This skill covers the review, not how to write the code.** If you still have code to change, load the skill for its language now (`sandhata-python`, `sandhata-go`, `sandhata-rust` or `sandhata-typescript`), and follow both.
 
 Why: an author model tends to approve its own blind spots. A separate reviewer, with fresh context and ideally a stronger model, catches what self-checks miss (`docs/model-policy.md` in the skills repo).
 
@@ -28,7 +34,7 @@ author writes code
    └─▶ self-checks pass (format, lint, tests, 100% coverage, secret scan)
          └─▶ reviewer subagent reviews the diff (different / advanced model)
                ├─ BLOCKER or MAJOR findings ─▶ author fixes each one ─▶ back to self-checks
-               └─ no BLOCKER or MAJOR ─▶ commit, push, PR with the review record
+               └─ no BLOCKER or MAJOR ─▶ reviewer records its approval ─▶ commit, push, PR with the review record
 ```
 
 ### 1. Self-checks first (author)
@@ -52,6 +58,9 @@ Start a **subagent** whose job is only to review. It must not be the agent that 
 - what changed and why (the issue or plan), and the base branch or commit range
 - the commands it can run (tests, coverage, the hygiene scan)
 - **"Review this diff with the `sandhata-code-review` skill, adversarially. Report findings back to me as `path:line [SEVERITY] title / scenario / fix`. Don't post to GitHub and don't edit files."**
+- if the repo has the Sandhata hooks (`.sandhata/hooks/sandhata_hooks.py`): **"When no BLOCKER or MAJOR is left, record your approval with `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`."**
+
+**Don't change the files while the review is running:** the approval would cover content the reviewer hasn't seen.
 
 Give it the code and the goal, **not your own opinion that the code is correct**. A reviewer told "this is fine, just confirm" tends to confirm.
 
@@ -64,8 +73,19 @@ Give it the code and the goal, **not your own opinion that the code is correct**
 Send the updated diff back to the **same reviewer** (so it can check its earlier findings) or a fresh one. Repeat until there are no BLOCKER or MAJOR findings.
 - Stop after **3 rounds**. If findings keep coming back, the plan is wrong. Escalate to the `sandhata-planner` agent or to a human, and **don't push**.
 
-### 5. Commit, push and record it
-Only now commit and push. Add this to the PR description:
+### 5. Record the approval
+Where the Sandhata hooks are installed, they block `git push` until every code file in it has been approved, exactly as it is. The **reviewer** records that, never the author, by running this in the repository:
+
+```bash
+python3 .sandhata/hooks/sandhata_hooks.py approve
+```
+
+It covers all commits that aren't on the remote yet and everything uncommitted, and lists the files. **The change needn't be committed first.** If the checkout also holds changes that weren't in the review, the reviewer names the reviewed files after `approve`, or uses `--committed` to take only what is committed. For a branch that isn't checked out, it uses `--rev <branch>`. If a push is blocked, the message shows the exact command for the reviewer. An approved file that changes again, even through a formatter, needs a new review and approval. Amending, rebasing or merging doesn't matter as long as the content of the file stays the same.
+
+If a push is blocked, go back to step 2. Don't work around the block by approving it yourself, changing the hook or its settings, or pushing another way.
+
+### 6. Commit, push and record it
+Only now commit and push, as **two separate commands**. Name the branch literally, or use `git push -u origin HEAD`: the hook refuses a push it can't identify. Add this to the PR description:
 
 ```
 Pre-push review: sandhata-reviewer (Claude Opus, high effort), 2 rounds.
@@ -75,9 +95,10 @@ Round 1: 2 blockers, 1 major, all fixed. Round 2: clean. Open minors: 1 (listed 
 The PR still gets its normal review (`sandhata-code-review` and a human code owner). This loop happens *before* that, so human reviewers see cleaner changes.
 
 ## Rules
-- **No push without a clean independent review.** That covers "small" changes, test-only changes and fixes made in response to PR comments. The only exceptions are docs-only or comment-only changes with no code, config or dependency lines.
+- **No push without a clean independent review.** That covers "small" changes, test-only changes and fixes made in response to PR comments. The only exception is a change to documentation files alone. Comments and docstrings live in code files, so they get a (short) review too, and so do files that instruct agents, such as `AGENTS.md`, skills and prompts.
 - **The reviewer never edits the code.** The author owns every change.
 - **Use a different model where possible.** Prefer advanced (Opus or Fable). If only one model is available, still use a separate subagent or session with fresh context, and say so in the PR record.
 - **Never pass secrets to the reviewer.** Give it the diff and commands, not `.env` contents or tokens.
 - **Don't game the loop.** No splitting a change to dodge review, no disabling checks, and no marking findings resolved without changing the code or giving evidence.
-- If the user explicitly tells you to push without review, say clearly that this breaks the Sandhata standard, and record "pre-push review skipped at user request" in the PR.
+- **The user's own work counts too** when you are the one pushing it. Have it reviewed first, and ask the user before you change their code to fix a finding.
+- If the user explicitly tells you to push without review, say clearly that this breaks the Sandhata standard, and record "pre-push review skipped at user request" in the PR. If the hook blocks the push, the user can run it in their own terminal.

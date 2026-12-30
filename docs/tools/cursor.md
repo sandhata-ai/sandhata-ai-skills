@@ -61,7 +61,7 @@ Open the **Agent** chat. Then either:
    ```
 2. When the change is ready, **before pushing**, open a **new chat** (so the reviewer has fresh context), choose the **most capable model**, and run:
    ```
-   /sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with /sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub.
+   /sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with /sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub. When no BLOCKER or MAJOR is left, record your approval if the Sandhata hooks are installed.
    ```
 3. Paste the findings back into the first chat. Let it fix them, and repeat step 2 until the reviewer reports no BLOCKER or MAJOR findings.
 4. Push, and put the review record in the PR description, noting that the reviewer ran in a separate chat.
@@ -78,7 +78,7 @@ Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a r
 python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool cursor
 ```
 
-Then restart Cursor and check **Settings → Hooks**. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+Then restart Cursor and check **Settings → Hooks**. Commit `.sandhata/hooks/` and the config. They also block a push until a reviewer has approved the code. What the hooks do and their limits are in [hooks.md](../hooks.md).
 
 ## Troubleshooting
 
