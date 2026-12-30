@@ -5,7 +5,7 @@ Skills tell an AI assistant *how* to work. **Hooks** are commands the tool itsel
 | Hook point | What the Sandhata hook does | Why |
 |---|---|---|
 | **Session start** | Gives the agent short repo facts: the Sandhata standards, the branch, uncommitted changes, the last 3 commits, and your own notes from `.sandhata/session-notes.md` (gitignored) | The agent starts with the right rules and context, so you don't re-explain where you left off |
-| **Before a tool runs** (pre-tool) | Blocks destructive or policy-breaking commands. Runs the secret scan before `git commit` and `git push`. Blocks reading secret files into the AI's context. | A deterministic guard rail that doesn't depend on the model remembering the rules |
+| **Before a tool runs** (pre-tool) | Blocks destructive or policy-breaking commands. Runs the secret scan before `git commit` and `git push`. **Blocks a push until a reviewer has approved the code** ([review gate](#the-review-gate)). Blocks reading secret files into the AI's context. | A deterministic guard rail that doesn't depend on the model remembering the rules |
 | **After a file edit** (post-tool) | Formats the edited file with the repo's own formatter (`ruff format`, or `prettier` if it's installed in `node_modules`) | Consistent style without spending review time on it |
 
 The idea comes from popular Claude Code setups, for example [this write-up of SessionStart, PreToolUse and PostToolUse hooks](https://theaiarchitects.com/blog/best-claude-code-skills). We ported it to all four tools with one shared script.
@@ -26,10 +26,31 @@ Blocked commands exit with code 2 and give a reason, and the agent sees that rea
 | Secrets into the AI's context | `cat .env`, `grep KEY .env`, `sed -n 1p .env`, `rg … .env.local`, `head ~/.ssh/id_rsa`, `cp .env x`, and the tool's own read or search of `.env*`, `*.pem`, `*.key` or credential files | `.env.example`, `*.pub`, `grep -rn ".env" src`, `rg -t py ".env"`, `cp .env.example .env`, writing with `> .env` or `sed -i` |
 | Running untrusted code | `curl … \| bash`, `wget … \| sudo sh`, a download piped into `python`, `node`, `perl` or `ruby` | Download, read, then run |
 
+### The review gate
+
+A skill can be forgotten. In our tests, agents often pushed code without the review that `sandhata-review-before-push` asks for, so the guard checks it:
+
+1. The author agent runs `git push`. If it would send code nobody has approved, the hook blocks it, names the files and says what to do.
+2. A separate reviewer agent (`sandhata-reviewer`) reviews the change, and the author fixes the findings.
+3. When no BLOCKER or MAJOR is left, the **reviewer** runs `python3 .sandhata/hooks/sandhata_hooks.py approve <files>`, and the push goes through. Without file names it approves every uncommitted and unpushed change, `--committed` takes only what is committed, and `--rev <branch or tag>` takes another branch. The block message shows the exact command.
+
+- **What is checked:** the files changed by commits that are on no remote yet. Merging `main` into your branch doesn't add its files, except those that both sides changed.
+- **What an approval covers:** the exact content of each file. Editing a file afterwards cancels its approval. Committing or amending doesn't, and neither does a rebase or merge, unless it changes that file's content. Approvals are kept in `.git/sandhata/approvals.jsonl`, on this machine only, and shared by all worktrees.
+- **What needs none:** Markdown, reStructuredText, AsciiDoc and images. Markdown that instructs agents (such as `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, files named `…prompt.md`, and anything under `agents/`, `prompts/`, `skills/`, `commands/`, `rules/` or `.claude/`) is reviewed like code. The hook can't recognise a comment-only change, so that needs an approval too.
+- **How to write the push:** as its own command, not in one line with the `git commit`, `checkout` or `merge` before it, because the hook runs before any of them. Name the branch and the directory literally, or use `git push -u origin HEAD`. The hook refuses what it can't identify, such as `git push origin "$BRANCH"`, and says how to write it.
+- **Your own work:** the hook can't tell who wrote the code, so it checks everything an *agent* pushes. A push from your own terminal is never checked. That is also the way to push without a review, once you've decided to.
+- **Who can approve:** in Claude Code, the hook stops the main agent and `sandhata-implementer` from approving; a subagent, or a session started as the reviewer, may. Codex, Cursor and Copilot don't tell the hook which agent is running, so there it relies on the instructions.
+- **Permission prompt:** the approval is an ordinary shell command, so your tool may ask before it runs. For unattended runs in Claude Code, allow `Bash(python3 .sandhata/hooks/sandhata_hooks.py approve:*)`.
+- **Turning it off:** set `SANDHATA_REVIEW_GATE=off` in the environment the tool starts in, for example for a repository of throwaway experiments. Putting it in front of the push command has no effect.
+
 To set the protected branches, use `SANDHATA_PROTECTED_BRANCHES` (default `main master`). To turn off the formatter, set `SANDHATA_HOOKS_FORMAT=0`.
 
 **Known limits:**
 - `git commit -a`, `git commit -o`, `git commit -i` and `git commit <paths>` stage files at commit time, so the scan before the commit doesn't see them. The scan before the push still does, and so does CI.
+- The review gate sees `git push` only. A push through an API, a GitHub connector or a script isn't checked. It records that an approval was given, not how good the review was, and an agent that sets out to forge one can.
+- The gate notices a commit, tag or merge made by `git` earlier in the same line, but not one made by another tool, as in `npm version patch && git push`. Push separately.
+- An approval records the files as they are when the reviewer runs `approve`. Don't change them while a review is running.
+- If git can't list the commits, the gate prints a warning and lets the push run.
 - If the scanner is missing, times out (40 s) or hits a git error, the hook prints a warning and lets the command run. CI still scans.
 - The command check tokenises like a shell, but it isn't one. Deliberate evasion (aliases, `eval`, scripts written to disk, `xargs`) gets through.
 
@@ -51,7 +72,7 @@ The installer:
 3. Adds `.sandhata/session-notes.md` to `.gitignore`.
 4. Changes nothing if an existing config file isn't valid JSON. Use `--dry-run` to preview.
 
-Commit `.sandhata/hooks/` and the config files.
+Commit `.sandhata/hooks/` and the config files. The first agent push of that commit needs a review too.
 
 ## How each tool runs them
 

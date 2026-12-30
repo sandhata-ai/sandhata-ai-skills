@@ -5,6 +5,7 @@ Run: python3 -m unittest discover tests -v
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -12,19 +13,30 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK = ROOT / "hooks" / "sandhata_hooks.py"
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "hooks"))
 import install_hooks  # noqa: E402
+import sandhata_hooks  # noqa: E402
 
 # Fake secret built at runtime so this file never holds a scannable credential.
 STRIPE = "sk_" + "live_" + "4eC39HqLyjWDarjtT1zdp7dcXk92"
 
 
-def run(cmd: str, payload: dict, tool: str = "claude", cwd: Path | None = None):
+def run(
+    cmd: str,
+    payload: dict,
+    tool: str = "claude",
+    cwd: Path | None = None,
+    path: str | None = None,
+):
     env = {**os.environ, "SANDHATA_HOOKS_FORMAT": "1"}
+    if path:
+        env["PATH"] = path
     return subprocess.run(
         [sys.executable, str(HOOK), cmd, "--tool", tool],
         input=json.dumps(payload),
@@ -57,6 +69,21 @@ def make_repo() -> Path:
     git(d, "add", "README.md")
     git(d, "commit", "-qm", "first commit")
     return d
+
+
+@contextlib.contextmanager
+def fake_git(where: Path, failing: str):
+    """A PATH on which `git <failing>` fails and every other git command works."""
+    bin_dir = where / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    real = shutil.which("git")
+    script = f"""#!/bin/sh
+for a in "$@"; do [ "$a" = {failing} ] && {{ echo broken >&2; exit 128; }}; done
+exec {real} "$@"
+"""
+    (bin_dir / "git").write_text(script)
+    (bin_dir / "git").chmod(0o755)
+    yield f"{bin_dir}:{os.environ['PATH']}"
 
 
 class GuardBlocksTests(unittest.TestCase):
@@ -101,6 +128,17 @@ class GuardBlocksTests(unittest.TestCase):
         "cat < .env",
         "grep KEY < .env",
         "while read l; do echo $l; done < .env",
+        "# don't\nrm -rf ~",
+        "ls # it's fine\ngit push --force",
+        "sudo -n rm -rf ~",
+        "/usr/bin/env -u X rm -rf ~",
+        'echo "$(rm -rf ~)"',
+        "echo `rm -rf ~`",
+        'echo "a `rm -rf ~` b"',
+        'echo "1 << shift"\nrm -rf ~',
+        "cat <<EOF\nno end\nrm -rf ~",
+        "echo 'unbalanced; rm -rf ~ ;",
+        "rm -rf \\\n  ~",
     )
 
     def test_dangerous_commands_are_blocked_with_exit_2(self) -> None:
@@ -143,12 +181,20 @@ class GuardAllowsTests(unittest.TestCase):
         "pytest -q 2>&1 | tail -5",
         "sort < data.txt > sorted.txt",
         "diff <(sort a.txt) <(sort b.txt)",
+        "git commit -m 'say `rm -rf ~` or $(rm -rf ~)'",
+        'git commit -m "say \\`rm -rf ~\\`"',
+        "git commit -m \"$(cat <<'EOF'\nDon't run (rm -rf ~)\n\nrm -rf ~\nEOF\n)\"",
+        "cat <<A <<'B'\nrm -rf ~\nA\ngit push -f\nB\nls",
+        'echo a#b && echo "# rm -rf ~"',
+        'echo $((1 << 2)) "$((1 + (2 * 3)))"',
     )
 
     def test_normal_commands_pass(self) -> None:
+        repo = make_repo()
+        self.addCleanup(shutil.rmtree, repo, ignore_errors=True)
         for cmd in self.ALLOWED:
             with self.subTest(cmd=cmd):
-                r = run("guard", bash(cmd))
+                r = run("guard", bash(cmd, str(repo)))
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout, "")
 
@@ -325,11 +371,472 @@ class SecretGateTests(unittest.TestCase):
         finally:
             shutil.rmtree(remote, ignore_errors=True)
 
+    def test_a_cd_that_has_ended_does_not_move_the_scan(self) -> None:
+        other = make_repo()
+        try:
+            self.commit_secret()
+            for cmd in (
+                "(cd /tmp && ls); git push",
+                f"(cd {other} && ls) && git push",
+                f"cd {other} && ls && cd - && git push",
+                f"pushd {other} && ls && popd && git push",
+                f"(cd {other} && (cd /tmp; ls)); git push",
+                f"git -C {other} -C {self.repo} push",
+                'git push origin "$(git branch --show-current)"',
+            ):
+                with self.subTest(cmd=cmd):
+                    r = self.guard(cmd)
+                    self.assertEqual(r.returncode, 2)
+                    self.assertIn("secret scan", r.stderr)
+        finally:
+            shutil.rmtree(other, ignore_errors=True)
+
     def test_missing_scanner_warns_and_allows(self) -> None:
         (self.hooks / "check_pr_hygiene.py").unlink()
         r = self.guard("git commit -m x")
         self.assertEqual(r.returncode, 0)
         self.assertIn("scanner not found", r.stderr)
+
+
+class ReviewGateTests(unittest.TestCase):
+    """A push may contain only code that a reviewer approved."""
+
+    def setUp(self) -> None:
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.repo = make_repo().resolve()
+        git(self.dir, "init", "-q", "--bare", "-b", "main", "origin.git")
+        git(self.repo, "remote", "add", "origin", str(self.dir / "origin.git"))
+        self.write("app.py", "x = 0\n")
+        self.commit()
+        git(self.repo, "push", "-q", "-u", "origin", "feature")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.dir, ignore_errors=True)
+        shutil.rmtree(self.repo, ignore_errors=True)
+
+    def write(self, name: str, text: str) -> None:
+        (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / name).write_text(text)
+
+    def commit(self) -> None:
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "change")
+
+    def approve(self, *args: str, cwd: Path | None = None) -> str:
+        r = subprocess.run(
+            [sys.executable, str(HOOK), "approve", *args],
+            cwd=cwd or self.repo,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def push(self, cmd: str = "git push", cwd: Path | None = None) -> str:
+        """The reason the push was blocked, or an empty string."""
+        r = run("guard", bash(cmd, str(cwd or self.repo)))
+        self.assertIn(r.returncode, (0, 2), r.stderr)
+        return r.stderr if r.returncode else ""
+
+    def test_unreviewed_code_is_blocked_with_the_way_forward(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        reason = self.push()
+        self.assertIn("no reviewer has approved this code: app.py.", reason)
+        self.assertIn("sandhata-review-before-push", reason)
+        self.assertIn("sandhata_hooks.py approve", reason)
+
+    def test_approval_before_or_after_the_commit_lets_the_push_through(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.write("new file.py", "y = 1\n")
+        self.assertIn("  new file.py\n", self.approve())
+        self.commit()
+        self.assertEqual(self.push(), "")
+        self.write("app.py", "x = 2\n")
+        self.commit()
+        self.assertIn("app.py", self.push())
+        self.approve()
+        self.assertEqual(self.push(), "")
+
+    def test_any_edit_after_the_approval_needs_a_new_one(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.write("b.py", "b = 1\n")
+        self.approve()
+        self.write("app.py", "x = 2\n")
+        self.commit()
+        reason = self.push()
+        self.assertIn("app.py", reason)
+        self.assertNotIn("b.py", reason)
+
+    def test_mode_change_and_deletion_need_approval(self) -> None:
+        (self.repo / "app.py").chmod(0o755)
+        self.commit()
+        self.assertIn("app.py", self.push())
+        self.approve()
+        git(self.repo, "rm", "-q", "app.py")
+        self.assertIn("app.py (deleted)", self.approve())
+        self.commit()
+        self.assertEqual(self.push(), "")
+
+    def test_push_must_be_its_own_command_after_a_change_of_refs(self) -> None:
+        for cmd in (
+            "git add -A && git commit -qm x && git push",
+            "git checkout -b f2 && git push -u origin f2",
+            "git branch -M trunk && git push -u origin trunk",
+            "git tag v9 && git push origin v9",
+            "git merge other; git push",
+            "git commit -am x\ngit push",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertIn("as a separate command", self.push(cmd))
+        self.assertEqual(self.push("git status && git add -A && git push"), "")
+        self.assertEqual(self.push("git push && git checkout main"), "")
+
+    def test_committed_only_approval_leaves_out_the_working_tree(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.write("app.py", "x = 2\n")
+        self.write("extra.py", "e = 1\n")
+        self.assertNotIn("extra.py", self.approve("--committed"))
+        self.assertEqual(self.push(), "")
+        self.commit()
+        self.assertIn("app.py, extra.py", self.push())
+
+    def test_docs_pass_but_agent_instructions_and_config_do_not(self) -> None:
+        self.write("docs/guide.md", "text\n")
+        self.commit()
+        self.assertEqual(self.push(), "")
+        for name in (
+            "AGENTS.md",
+            "skills/x/SKILL.md",
+            "requirements.txt",
+            "a.mdx",
+            "CLAUDE.local.md",
+            "app/system_prompt.md",
+            ".claude/output-styles/x.md",
+        ):
+            with self.subTest(name=name):
+                self.write(name, "text\n")
+                self.commit()
+                self.assertIn(name, self.push())
+                self.approve()
+
+    def test_every_way_to_write_the_push_is_checked(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        git(self.repo, "tag", "v1")
+        for cmd in (
+            "git push -u origin feature",
+            "git push origin HEAD:other",
+            "git push origin feature:main 2>&1 | tail -3",
+            "git push --all",
+            "git push --tags",
+            "git push origin v1",
+            "bash -c 'git push'",
+            f"cd {self.repo} && git push",
+            f"cd / && git -C {self.repo} push",
+            "git push origin tag v1",
+            "git push origin 'refs/heads/*:refs/heads/*'",
+            "git push origin :",
+            "timeout 60 git push",
+            "env -u FOO X=1 git push",
+            "if true; then git push; fi",
+            "while ! git push; do sleep 2; done",
+            "{ git push; }",
+            "! git push",
+            'bash -ec "git push"',
+            "eval git push",
+            "(cd /tmp && ls); git push",
+            "cd /tmp && ls && cd - && git push",
+            "# Push the branch, it's ready\ngit push -u origin feature",
+            "git status # don't worry\ngit push",
+            'OUT="$(git push origin feature 2>&1)"; echo "$OUT"',
+            "OUT=$(git push 2>&1)",
+            "OUT=`git push`",
+            'echo "1 << shift"\ngit push',
+            "sudo -n git push",
+            "stdbuf -oL git push",
+            "bash -Eeuc 'git push'",
+            "pushd /tmp && ls && popd && git push",
+            'cd "$(git rev-parse --show-toplevel)" && git push',
+        ):
+            with self.subTest(cmd=cmd):
+                where = self.dir if str(self.repo) in cmd else self.repo
+                self.assertIn("app.py", self.push(cmd, where))
+
+    def test_pushes_without_new_code_pass(self) -> None:
+        self.assertEqual(self.push(), "")
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        git(self.repo, "branch", "old", "HEAD~1")
+        for cmd in (
+            "git push origin old",
+            "git push origin --delete gone",
+            "git push origin :gone",
+            "git push --dry-run",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.push(cmd), "")
+
+    def test_what_the_hook_cannot_identify_is_refused(self) -> None:
+        for cmd, text in (
+            ('git push -u origin "$(git branch --show-current)"', "can't tell what"),
+            ("git push -u origin $(git branch --show-current)", "can't tell what"),
+            ("git push -u origin `git branch --show-current`", "can't tell what"),
+            ('git push origin "$BRANCH"', "can't tell what"),
+            ("for b in x; do git push origin $b; done", "can't tell what"),
+            ("git push origin no-such-branch", "can't tell what"),
+            ('cd "$R" && git push', "which repository"),
+            ('cd "$R" && cd sub && git push', "which repository"),
+            ('git -C "$R" push', "which repository"),
+            (f"git --git-dir={self.repo}/.git push", "which repository"),
+            (f"GIT_DIR={self.repo}/.git git push", "which repository"),
+        ):
+            with self.subTest(cmd=cmd):
+                if "repository" in text:  # elsewhere, git itself refuses
+                    self.assertIn(text, self.push(cmd, self.dir))
+                self.assertIn(text, self.push(cmd))
+
+    def test_push_outside_a_repository_is_left_to_git(self) -> None:
+        self.assertEqual(self.push(cwd=self.dir), "")
+
+    def test_each_pushed_branch_is_checked(self) -> None:
+        git(self.repo, "checkout", "-q", "-b", "a")
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        git(self.repo, "checkout", "-q", "-b", "b", "feature")
+        self.write("app.py", "x = 2\n")
+        self.commit()
+        self.approve()
+        self.assertEqual(self.push("git push origin b"), "")
+        for cmd in ("git push origin a b", "git push origin b a", "git push --all"):
+            with self.subTest(cmd=cmd):
+                self.assertIn("approve --rev", self.push(cmd))
+        reason = self.push("git push origin a")
+        self.assertIn("approve --rev a`", reason)
+        self.approve("--rev", "a")
+        self.assertEqual(self.push("git push --all"), "")
+
+    def test_the_command_in_the_message_works_when_the_file_is_dirty(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.write("app.py", "x = 2\n")
+        out = self.approve("app.py")
+        self.assertIn("the last commit has another version", out)
+        self.assertIn("approve --committed`", self.push())
+        self.approve("--committed")
+        self.assertEqual(self.push(), "")
+
+    def test_options_and_files_in_any_order(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.write("b.py", "b = 1\n")
+        self.commit()
+        self.assertNotIn("b.py", self.approve("--committed", "app.py"))
+        self.assertIn("b.py", self.approve("--rev", "feature", "b.py"))
+        self.assertEqual(self.push(), "")
+
+    def test_a_branch_called_tag_is_checked(self) -> None:
+        git(self.repo, "checkout", "-q", "-b", "tag")
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.assertIn("app.py", self.push("git push origin tag"))
+
+    def test_naming_documentation_is_fine(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.write("README.md", "new\n")
+        self.approve("app.py", "README.md")
+        self.commit()
+        self.assertEqual(self.push(), "")
+
+    def test_hidden_root_commit_setting_does_not_hide_the_first_commit(self) -> None:
+        git(self.repo, "remote", "remove", "origin")
+        git(self.repo, "config", "log.showRoot", "false")
+        self.assertIn("app.py", self.push("git push -u origin feature"))
+
+    def test_first_push_of_a_new_repository_needs_approval(self) -> None:
+        git(self.repo, "remote", "remove", "origin")
+        self.assertIn("app.py", self.push("git push -u origin feature"))
+        self.approve()
+        self.assertEqual(self.push("git push -u origin feature"), "")
+
+    def test_repository_without_a_commit_can_be_approved(self) -> None:
+        git(self.dir, "init", "-q", "fresh")
+        (self.dir / "fresh" / "a.py").write_text("a = 1\n")
+        self.assertIn("a.py", self.approve(cwd=self.dir / "fresh"))
+
+    def test_merging_the_remote_main_needs_no_review_of_its_files(self) -> None:
+        git(self.repo, "checkout", "-q", "-b", "main")
+        self.write("theirs.py", "t = 1\n")
+        self.write("app.py", "x = 5\n")
+        self.commit()
+        git(self.repo, "push", "-q", "origin", "main")
+        git(self.repo, "checkout", "-q", "feature")
+        self.write("mine.py", "m = 1\n")
+        self.commit()
+        self.approve()
+        git(self.repo, "merge", "-q", "--no-edit", "main")
+        self.assertEqual(self.push(), "")
+
+    def test_a_resolved_conflict_needs_approval(self) -> None:
+        git(self.repo, "checkout", "-q", "-b", "main")
+        self.write("app.py", "x = 5\n")
+        self.commit()
+        git(self.repo, "push", "-q", "origin", "main")
+        git(self.repo, "checkout", "-q", "feature")
+        self.write("app.py", "x = 6\n")
+        self.commit()
+        self.approve()
+        subprocess.run(
+            ["git", "-C", str(self.repo), "merge", "main"], capture_output=True
+        )
+        self.write("app.py", "x = 11\n")
+        self.commit()
+        self.assertIn("app.py", self.push())
+
+    def test_approval_in_a_worktree_counts_in_the_main_checkout(self) -> None:
+        tree = self.dir / "tree"
+        git(self.repo, "worktree", "add", "-q", "-b", "side", str(tree))
+        (tree / "app.py").write_text("x = 1\n")
+        self.approve(cwd=tree)
+        git(tree, "commit", "-qam", "change")
+        self.assertEqual(self.push("git push origin side"), "")
+
+    def test_approving_named_files_leaves_out_the_rest(self) -> None:
+        self.write("src/a.py", "a = 1\n")
+        self.write("src/b.py", "b = 1\n")
+        self.write("app.py", "x = 1\n")
+        out = self.approve("a.py", str(self.repo / "app.py"), cwd=self.repo / "src")
+        self.assertIn("2 file(s)", out)
+        self.assertNotIn("b.py", out)
+        self.commit()
+        reason = self.push()
+        self.assertIn("src/b.py", reason)
+        self.assertNotIn("app.py", reason)
+        self.approve("src")
+        self.assertEqual(self.push(), "")
+
+    def test_approving_an_unknown_file_records_nothing(self) -> None:
+        self.write("app.py", "x = 1\n")
+        r = subprocess.run(
+            [sys.executable, str(HOOK), "approve", "app.py", "typo.py"],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("typo.py isn't part of the change", r.stderr)
+        self.assertFalse((self.repo / ".git" / "sandhata").exists())
+
+    def test_approve_does_not_touch_the_repository(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.write("scratch.txt", "not staged\n")
+
+        def state() -> tuple:
+            objects = sorted((self.repo / ".git" / "objects").rglob("*"))
+            status = subprocess.run(
+                ["git", "-C", str(self.repo), "status", "--porcelain"],
+                capture_output=True,
+            )
+            return objects, status.stdout
+
+        before = state()
+        self.approve()
+        self.assertEqual(state(), before)
+
+    def test_nothing_to_approve(self) -> None:
+        self.assertIn("Nothing to approve", self.approve())
+
+    def test_damaged_approvals_approve_nothing(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.approve()
+        log = self.repo / ".git" / "sandhata" / "approvals.jsonl"
+        log.write_bytes(b'not json\n[]\n{"files": 3}\n{"files": [1]}\n\xff\n')
+        self.commit()
+        self.assertIn("app.py", self.push())
+
+    def test_git_failure_warns_and_allows(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        with fake_git(self.dir, "log") as path:
+            r = run("guard", bash("git push", str(self.repo)), path=path)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("the review was not checked, because git failed", r.stderr)
+
+    def test_approve_explains_a_failure(self) -> None:
+        self.write("app.py", "x = 1\n")
+        for where, text in ((self.dir, "not a git repository"), (self.repo, "broken")):
+            with self.subTest(text=text), fake_git(self.dir, "add") as path:
+                r = subprocess.run(
+                    [sys.executable, str(HOOK), "approve"],
+                    cwd=where,
+                    capture_output=True,
+                    text=True,
+                    env={**os.environ, "PATH": path},
+                )
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(text, r.stderr)
+                self.assertIn("add --committed", r.stderr)
+
+    def test_git_that_cannot_run_is_a_git_error(self) -> None:
+        with (
+            unittest.mock.patch.object(
+                sandhata_hooks.subprocess, "run", side_effect=OSError
+            ),
+            self.assertRaises(sandhata_hooks.GitError),
+        ):
+            sandhata_hooks._git_list(self.repo, "log")
+
+    def test_repository_path_with_a_colon(self) -> None:
+        where = self.dir / 'a:b"c'
+        git(
+            self.dir,
+            "clone",
+            "-q",
+            str(self.dir / "origin.git"),
+            str(where),
+            "-b",
+            "feature",
+        )
+        (where / "app.py").write_text("x = 1\n")
+        self.assertIn("app.py", self.approve(cwd=where))
+
+    def test_gate_can_be_turned_off_but_not_from_the_command(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.assertIn("app.py", self.push("SANDHATA_REVIEW_GATE=off git push"))
+        with unittest.mock.patch.dict(os.environ, {"SANDHATA_REVIEW_GATE": "off"}):
+            self.assertEqual(self.push(), "")
+            context = run("context", {"cwd": str(self.repo)}).stdout
+        self.assertNotIn("is blocked until", context)
+        self.assertIn(
+            "is blocked until", run("context", {"cwd": str(self.repo)}).stdout
+        )
+
+    def test_author_cannot_approve_in_claude_code(self) -> None:
+        cmd = "python3 .sandhata/hooks/sandhata_hooks.py approve"
+        cases = (
+            ({}, 2),
+            ({"agent_id": "a1", "agent_type": "x:sandhata-implementer"}, 2),
+            ({"agent_id": "a1", "agent_type": "x:sandhata-reviewer"}, 0),
+            ({"agent_id": "a1", "agent_type": "general-purpose"}, 0),
+            ({"agent_type": "sandhata-reviewer"}, 0),  # its own session
+        )
+        for who, code in cases:
+            for text in (cmd, f"bash -c '{cmd}'", f"{cmd} --committed a.py"):
+                with self.subTest(who=who, text=text):
+                    r = run("guard", {**bash(text, str(self.repo)), **who})
+                    self.assertEqual(r.returncode, code, r.stderr)
+        self.assertEqual(run("guard", bash(cmd, str(self.repo)), "codex").returncode, 0)
+        read = "grep -n approve .sandhata/hooks/sandhata_hooks.py"
+        self.assertEqual(run("guard", bash(read, str(self.repo))).returncode, 0)
+
+    def test_tool_is_required_for_the_hooks_and_cursor_roots_are_used(self) -> None:
+        r = subprocess.run([sys.executable, str(HOOK), "guard"], capture_output=True)
+        self.assertEqual(r.returncode, 2)
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        payload = {"command": "git push", "workspace_roots": [str(self.repo)]}
+        self.assertIn("app.py", run("guard", payload, "cursor").stderr)
 
 
 class FormatAndContextTests(unittest.TestCase):
@@ -374,9 +881,6 @@ class FormatAndContextTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
 
     def test_format_finds_codex_patch_paths(self) -> None:
-        sys.path.insert(0, str(ROOT / "hooks"))
-        import sandhata_hooks
-
         patch = "*** Begin Patch\n*** Update File: src/a.py\n@@\n*** Add File: b.ts\n"
         paths = sandhata_hooks.file_paths({"tool_input": {"command": patch}})
         self.assertEqual(paths, ["src/a.py", "b.ts"])

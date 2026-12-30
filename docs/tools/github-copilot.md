@@ -60,7 +60,7 @@ The [model policy](../model-policy.md) uses an advanced model for planning and r
    ```
 2. **Before pushing**, the implementer follows `sandhata-review-before-push` and hands the diff to `sandhata-reviewer`. If it doesn't, start a new chat with **sandhata-reviewer** and type:
    ```
-   /sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with /sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub.
+   /sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with /sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub. When no BLOCKER or MAJOR is left, record your approval if the Sandhata hooks are installed.
    ```
 3. Take the findings back to the implementer chat, fix them, and repeat until there are no BLOCKER or MAJOR findings. Then push, and put the review record in the PR description.
 
@@ -76,7 +76,7 @@ Add the Sandhata session-start, pre-tool guard and post-edit format hooks to a r
 python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --tool copilot
 ```
 
-This writes `.github/hooks/sandhata.json`, which Copilot CLI, the cloud agent and VS Code agent mode read. Commit `.sandhata/hooks/` and the config. What the hooks do and their limits are in [hooks.md](../hooks.md).
+This writes `.github/hooks/sandhata.json`, which Copilot CLI, the cloud agent and VS Code agent mode read. Commit `.sandhata/hooks/` and the config. They also block a push until a reviewer has approved the code. What the hooks do and their limits are in [hooks.md](../hooks.md).
 
 ## Troubleshooting
 

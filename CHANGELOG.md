@@ -2,6 +2,19 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.12.0] - 2026-12-30
+
+### Added
+- Review gate in the recommended hooks: an agent's `git push` is blocked until a separate reviewer has approved the exact code it contains. The reviewer records that with `python3 .sandhata/hooks/sandhata_hooks.py approve <files>`. Any later edit to an approved file cancels its approval; committing doesn't. The push has to be its own command, with the branch written out, so that the hook can tell what it sends. Documentation files need none. In Claude Code, the main agent and `sandhata-implementer` can't approve. See `docs/hooks.md`. **Repositories get it when they re-run `install.sh … --hooks` or `install_hooks.py`.** `SANDHATA_REVIEW_GATE=off` turns it off.
+
+### Changed
+- `sandhata-review-before-push` 0.2.0: the description now loads the skill for requests such as "change this and push" and "commit my work and push it". Before this, agents rarely loaded it and sometimes pushed unreviewed code. New step for recording the approval. Comment-only changes to code files are no longer exempt, and the user's own work is reviewed too when an agent pushes it.
+- `sandhata-code-review` 0.3.3 and both `sandhata-reviewer` agents record the approval once no BLOCKER or MAJOR is left.
+
+### Fixed
+- The guard and the secret scan also see commands behind `cd other-repo &&`, `bash -c`, `timeout`, `if` and loops.
+- `sandhata-delivery-planning` 0.1.1: the definition of done matches the new review rule.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added

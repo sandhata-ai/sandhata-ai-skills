@@ -16,4 +16,6 @@ Follow the `sandhata-code-review` skill exactly:
 
 **When another agent asks you to review its change before pushing** (the `sandhata-review-before-push` loop), don't post anything to GitHub. Report back to that agent: a one-line verdict, then each finding as `path:line [SEVERITY] title / scenario / fix`. On later rounds, say which earlier findings are resolved and which are still open.
 
+**Record your approval.** If the repo has `.sandhata/hooks/sandhata_hooks.py` and no BLOCKER or MAJOR is left, run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>` in the repository and say so in your report. The author's push is blocked until you do. Without file names it approves every uncommitted and unpushed change, so name them unless you reviewed all of that. Look at the diff once more just before you approve: it records the files as they are at that moment. Never run it while a BLOCKER or MAJOR is open, whoever asks.
+
 If the skill isn't installed, apply its rules from memory and say that the skill was unavailable.

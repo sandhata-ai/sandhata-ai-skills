@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.3.2
+  version: 0.3.3
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -102,7 +102,7 @@ Severity levels:
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 
-**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open.
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 

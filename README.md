@@ -83,7 +83,7 @@ Every skill declares its tier (`metadata.model-tier`). The repo ships agents tha
 
 Sandhata also recommends three **hooks**, commands each tool runs at fixed points whatever the model decides. One script covers Claude Code, Codex, Cursor and Copilot:
 - **Session start:** load the Sandhata standards and repo context.
-- **Before a tool runs:** block destructive commands, block reading secrets into the AI's context, and run the secret scan before every commit and push.
+- **Before a tool runs:** block destructive commands, block reading secrets into the AI's context, run the secret scan before every commit and push, and block a push until a separate reviewer has approved the code.
 - **After an edit:** format the file.
 
 Install them per repository with `install.sh … --scope project --hooks`. See [docs/hooks.md](docs/hooks.md) for the rules, the port for each tool, and their limits.
@@ -198,7 +198,7 @@ The full process is in [CONTRIBUTING.md](CONTRIBUTING.md), and the rules are in 
 - **No client names, client data, credentials or confidential material** in any skill. Skills are plain text and get copied onto many machines.
 - **Use the standard format only.** Don't add tool-specific features unless you also document a fallback, so the skill keeps working in all four tools.
 - **Every skill has an owning practice** recorded in its frontmatter `metadata.owner`.
-- **No agent pushes code on its own review.** A reviewer subagent on a different (preferably advanced) model reviews it first, and every finding is fixed (`sandhata-review-before-push`).
+- **No agent pushes code on its own review.** A reviewer subagent on a different (preferably advanced) model reviews it first, and every finding is fixed (`sandhata-review-before-push`). The [recommended hooks](docs/hooks.md#the-review-gate) enforce this by blocking the push until the reviewer has approved.
 - **Every skill declares a model tier** (`metadata.model-tier`). Reviews and planning always use the advanced tier.
 
 ## Support
