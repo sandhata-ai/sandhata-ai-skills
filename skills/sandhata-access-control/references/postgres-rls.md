@@ -57,7 +57,7 @@ commit;
 - An `update` reports success on 0 rows.
 - **Adding or validating a foreign key reports success without checking the existing rows,** so a row that points at another tenant's record stays, under a constraint marked valid.
 
-Start each migration with `set row_security = off`. That doesn't get round the policies: it turns silent filtering into an error. Then run the ones that need the rows with a separate migration role that has `BYPASSRLS` and is a member of the owner. Don't give `BYPASSRLS` to the owner itself. Do the same for dumps.
+Start each migration with `set row_security = off`. That doesn't get round the policies: it turns silent filtering into an error. Then run the ones that need the rows with a separate migration role that has `BYPASSRLS` and is a member of the owner. Don't give `BYPASSRLS` to the owner itself. Do the same for dumps. For everything else about changing a live database, use `sandhata-db-migrations`.
 
 ## Other databases
 

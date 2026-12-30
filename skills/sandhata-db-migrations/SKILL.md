@@ -1,0 +1,108 @@
+---
+name: sandhata-db-migrations
+description: >-
+  Sandhata's standard for database schema and data migrations: change a live
+  database without blocking it, losing data or breaking the release that is
+  still running. Use when working on, or answering any question about, a
+  migration, Alembic, or a change to a table, column, index, constraint or enum
+  (also when it's only a changed ORM model); when renaming, removing or
+  retyping something that is stored, or filling a new column with a backfill;
+  when a migration fails, hangs or locks a table, or Alembic
+  reports multiple heads or drift; to decide whether the migration or the code
+  goes out first, how a deploy runs migrations, or how to undo one; or to test
+  migrations. Load it before reading the code or answering, also for a small
+  change or a quick question, and load the skill for the language as well.
+  Not for slow queries without a schema change, moving to another database
+  product (use sandhata-solution-design), who may see which rows (use
+  sandhata-access-control), or reviewing a PR (use sandhata-code-review).
+model: opus
+effort: high
+metadata:
+  owner: ai-practice
+  version: 0.1.0
+  status: draft
+  model-tier: advanced
+  adoption: optional
+---
+
+# Database migrations
+
+**The rule:** the release that's running now must work with the schema before and after your migration, and no statement may block a table in use for more than a moment.
+
+A migration runs once, on data you haven't seen, while customers are using it. It passes on an empty test database, then holds up every query in production, or leaves nothing to roll back to.
+
+## Model
+
+This skill's tier is **advanced** (`docs/model-policy.md` in the skills repo): Claude Opus or Fable, or the organisation's most capable OpenAI model. Claude Code switches by itself. On a lower-tier model, say so at the start, recommend switching, and carry on only if the user agrees or the change is as small as one new nullable column.
+
+## Rule zero: the repository wins
+
+Find out how the repo does this today: the tool, the naming, where migrations run in the deploy, and who else reads the database. **Use the tool that's there.** The rules apply to any of them; the templates are for Alembic and Postgres. A repo with hand-run SQL files needs a migration tool first: propose it as its own change.
+
+## Never against a real database
+
+Write migrations and run them on a local or throwaway database. **Don't connect to a shared, staging or production database, not even to look,** unless the user asked for that database by name. Don't run `downgrade`, `stamp` or a hand-written fix there: write down the commands, what they change and how to check the result, and let the user run them or approve each one. First print which database you're connected to.
+
+## Rules
+
+1. **Old code, new schema.** During a deploy, and after a rollback, the previous release runs on the new schema. Only add in the release that needs something. Remove or tighten in a later one.
+2. **Never rename or retype in place.** Add the new one, write both, fill, read the new one, then remove the old one (`references/rollout.md`).
+3. **Never edit, delete or renumber a migration that has shipped.** Write a new one. "Shipped" means it ran anywhere others use, and so does everything on the main branch.
+4. **One line of migrations.** If another branch merged first, change `down_revision` in *yours*, and test again. Don't add a merge migration for migrations that haven't shipped: `downgrade -1` then has two ways to go. If a shared database already ran yours, it isn't unshipped: agree with its users what to do.
+5. **Give up on locks quickly.** Set `lock_timeout` to about 5 seconds and try again later. An `alter table` that waits for one long query makes every later query on that table wait as well.
+6. **Scan and build without the strong lock.** Indexes `concurrently`; checks and foreign keys `not valid`, then `validate` in **another transaction**. In the same one, the strong lock lasts through the scan.
+7. **Rows are filled by a job, not a migration.** In small steps, each committed, that can stop and start again. A migration may change a few rows, such as a lookup table, and says how many.
+8. **A migration doesn't import application code.** Models and constants change later, and the migration must still do what it did. Copy the values in. The one exception is the frozen `migration_ops.py` helper.
+9. **It can run again.** If a step runs outside a transaction, a failure leaves the migration half done. Its repeat must finish it, including replacing an invalid index.
+10. **Undo means the code first.** After an additive migration, roll back the code and leave the schema. Write a `downgrade` that works, for development and tests. In production, never use one that drops data written since: fix forward with a new migration. If it can't be undone, say so in the PR and take a backup whose restore has been tested.
+11. **Read every autogenerated line.** Autogenerate sees a rename as drop and add, and misses renamed constraints, changed checks, policies, triggers and functions.
+12. **One runner, once, before the new code.** The deploy runs migrations as its own step, as the owner's login, or as a migration login with the owner's rights if row-level security is forced. Application instances don't migrate when they start.
+13. **With row-level security, a query can miss rows and report success.** Set `row_security = off`, so that it fails instead. Give new tables their policies in the same migration (`sandhata-access-control`).
+
+## Workflow
+
+1. **Ask about the table:** how many rows, how busy, who else reads it (services, reports, exports, replicas)? If you can't find out, assume that it's large and busy, and say that you assumed it.
+2. **Split the change** into steps that each work with the release before and after: which migration, which release, which backfill (`references/rollout.md`).
+3. **Look up each statement** in `references/postgres-changes.md`: does it rewrite or scan the table, and under which lock?
+4. **Write it.** Fill in the header: phase, why the previous release still works, locks, how to undo it. Keep schema and data changes apart.
+5. **Test it:** up, down and up again on a real Postgres of the production version; models and migrations agree; the previous release's tests pass on the new schema (`references/testing.md`).
+6. **Lint it** against the base branch with `check_migrations.py`.
+7. **Write the rollout into the PR:** the order of migration, backfill and release, what to watch, when to stop, and how to undo each step.
+
+**When one goes wrong in production,** read `references/when-it-fails.md` before anything else. Don't run it again until you know what the first attempt left behind.
+
+## Templates
+
+Copy these into the repository, and change the lines marked `ADAPT`. All were run on Postgres 16, 18 and 19.
+
+| File | Copy to | What it does |
+|---|---|---|
+| `assets/alembic/env.py` | `alembic/env.py` | Short lock waits, one runner at a time, one transaction per migration, no remote host by accident |
+| `assets/alembic/script.py.mako` | `alembic/script.py.mako` | The header that asks for phase, locks and undo |
+| `assets/alembic/safe_ops.py` | `app/migration_ops.py` | Index, constraint and `not null` without blocking, repeatable |
+| `assets/scripts/check_migrations.py`, `assets/squawk.toml` | `scripts/`, `.squawk.toml` | For CI: shipped migrations untouched, one line, no blocking statement, no large update |
+| `assets/scripts/backfill.py` | `scripts/` | Fills a column in small steps, and can start again |
+| `assets/tests/test_migrations.py` | `tests/` | Up, down, up again; models agree; no table is rewritten |
+
+## Definition of done
+
+- [ ] The previous release works on the new schema, and a test shows it.
+- [ ] No statement rewrites or scans a large table under a strong lock, and `lock_timeout` is set.
+- [ ] Up, down and up again passes on the production version of Postgres, or the PR says why it can't be undone.
+- [ ] No shipped migration changed. One head. `alembic check` finds no drift.
+- [ ] The backfill can stop and start again, and something checks that no row is left before the next step.
+- [ ] The PR gives the order of the steps, the locks, what to watch and how to undo each step.
+- [ ] Whatever is left for later (dropping the old column) has an issue.
+
+## Output contract
+
+For a change: the steps in order with their release, the migration and its tests, the locks and the table size (known or assumed), what you ran and its result, and the undo. For a question: the answer first, then the lock or the release order that decides it. Say clearly what was only tested on an empty table.
+
+## References (read when needed)
+
+- `references/rollout.md`: expand and contract, recipes for rename, retype, drop, enum, and backfills
+- `references/postgres-changes.md`: what each statement locks, scans and rewrites, and the safe way
+- `references/alembic.md`: settings, autogenerate, several branches, transactions, deploy
+- `references/testing.md`: what to test, the old release on the new schema, CI
+- `references/when-it-fails.md`: stuck, half done, wrong, and undoing
+- `references/sources.md`: where these rules come from, and what was checked by running it

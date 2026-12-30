@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.15.0] - 2026-12-30
+
+### Added
+- `sandhata-db-migrations` 0.1.0 (optional, advanced tier, draft): changing a live database without blocking it, losing data or breaking the release that's still running. Templates for Alembic and Postgres: short lock waits and one runner at a time, indexes and constraints added without blocking, a repeatable backfill, a CI check that finds edited or competing migrations and blocking statements, and tests that run each migration up, down and up again. The published skills consulted are listed with their licences in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-code-review` 0.3.5, `sandhata-access-control` 0.1.1 and `sandhata-python` 0.4.4 point to it.
+
 ## [0.14.0] - 2026-12-30
 
 ### Added

@@ -39,7 +39,7 @@ def fresh_permissions(monkeypatch):
 
 ## Integration tests
 
-- Run against the **real dependency**: a migrated, throwaway Postgres, the real sidecar process, a local container. A hand-written stand-in alone doesn't prove the integration.
+- Run against the **real dependency**: a migrated, throwaway Postgres, the real sidecar process, a local container. A hand-written stand-in alone doesn't prove the integration. To test the migrations themselves, use `sandhata-db-migrations`.
 - **Opt in with an environment variable** so a plain `pytest` stays fast and offline:
 
 ```python

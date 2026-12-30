@@ -66,7 +66,9 @@ The full rules, fixes and templates are in `sandhata-access-control`.
 - [MAJOR] A new Semgrep, pip-audit, npm audit or Trivy finding introduced by the change. A suppression (`nosemgrep`, ignored advisory) without a reason on the same line.
 
 ## 10. Data and deploy
+(For a migration, use `sandhata-db-migrations` as well.)
 - [BLOCKER] A migration edited after it shipped, or a schema change the previous release's code can't run against (it breaks rollback).
+- [MAJOR] A statement that blocks a large or busy table: one that rewrites or scans it under a strong lock, an index not built `concurrently`, or no `lock_timeout`.
 - [MAJOR] A shared table changed without checking every service that reads it.
 - [MAJOR] Infrastructure changed outside IaC, or without the `terraform plan` output in the PR.
 
