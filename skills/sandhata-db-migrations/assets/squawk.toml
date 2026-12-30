@@ -1,0 +1,23 @@
+# Copy to .squawk.toml. https://squawkhq.com/docs/rules
+pg_version = "18.0" # ADAPT: the version in production
+
+excluded_rules = [
+  # env.py sets lock_timeout. A limit on the whole statement would break index builds.
+  "require-statement-timeout",
+  # Alembic runs each migration once, and safe_ops can repeat its steps.
+  "prefer-robust-stmts",
+  # Matters of style, which block nothing. Take out the ones that the team wants to follow.
+  "prefer-bigint-over-int",
+  "prefer-bigint-over-smallint",
+  "prefer-identity",
+  "prefer-text-field",
+  "prefer-timestamptz",
+  "require-enum-value-ordering",
+]
+# To accept a finding, write the statement as SQL and say why above it. (The comment can't be put
+# above `op.drop_column` and the like.)
+#   op.execute("""
+#       -- No release since 2.4 reads it.
+#       -- squawk-ignore ban-drop-column
+#       alter table invoices drop column old_status
+#   """)
