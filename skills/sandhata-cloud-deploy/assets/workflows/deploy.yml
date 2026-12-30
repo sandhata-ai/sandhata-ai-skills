@@ -1,0 +1,44 @@
+# Deploy one image to staging and then, after approval, the same one to production.
+# Copy to .github/workflows/, with deploy-one.yml. Start it by hand with the digest that the image build
+# printed, or call it from the release workflow.
+#
+# Set up first: the bootstrap in each project, and the GitHub environments staging and production with
+# the variables that deploy-one.yml reads. Give production required reviewers, only the main branch, and
+# no bypass for administrators. If your GitHub plan has no required reviewers for private repositories,
+# see references/pipeline.md before you use this.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Digest of the scanned image (sha256:...)
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      digest:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  staging:
+    uses: ./.github/workflows/deploy-one.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: staging
+      digest: ${{ inputs.digest }}
+
+  production:
+    needs: staging
+    uses: ./.github/workflows/deploy-one.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: production
+      digest: ${{ inputs.digest }}

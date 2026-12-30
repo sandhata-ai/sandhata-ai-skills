@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.16.0] - 2026-12-30
+
+### Added
+- `sandhata-cloud-deploy` 0.1.0 (optional, advanced tier, draft): Terraform and Google Cloud Run. It covers state, reading a plan, separate environments, CI sign-in without keys, approvals, secrets, moving traffic in steps, going back, and backup and restore. Templates: a bootstrap and a service module with tests, a check that stops plans that delete, open or unprotect something, a deploy script that goes back by itself, and GitHub workflows that apply only the approved plan. They haven't been run against a real cloud project yet. The sources are listed in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-docker-build` 0.1.4, `sandhata-db-migrations` 0.1.1 and `sandhata-code-review` 0.3.6 point to it.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

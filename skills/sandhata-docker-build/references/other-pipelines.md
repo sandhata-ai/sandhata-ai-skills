@@ -63,4 +63,5 @@ docker buildx imagetools inspect <repo>:production --format '{{.Manifest.Digest}
 ```
 - `--prefer-index=false` matters: without it, buildx wraps a single image in a new index with a **different** digest, one that was never scanned or attested.
 - Deploy config refers to the **digest**. The `production` tag is only a pointer that tells people and the weekly rescan what's live. If the registry has immutable tags on, exempt this one tag, or set the repository variable `RESCAN_IMAGE` to the digest.
+- To deploy the digest to Google Cloud Run in steps, and to go back, use `sandhata-cloud-deploy`.
 - To roll back, deploy the previous digest. Don't rebuild an old commit: it can resolve to different packages.

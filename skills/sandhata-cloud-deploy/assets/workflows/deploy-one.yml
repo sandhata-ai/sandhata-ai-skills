@@ -1,0 +1,66 @@
+# Deploy to one environment. Called by deploy.yml. Copy to .github/workflows/.
+name: Deploy to one environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false # one deploy at a time, and none is cut off
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Deploy
+        env:
+          PROJECT: ${{ vars.PROJECT_ID }}
+          REGION: ${{ vars.REGION }}
+          IMAGE: ${{ vars.IMAGE }} # the repository, without tag or digest
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }} # empty for a service without public access
+          QUIET: ${{ vars.QUIET }} # "true" in an environment that few people use, such as staging
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          # ADAPT: the names of the service and its job. See references/pipeline.md for a service that asks
+          # for a login. `exec` matters: without it, a cancelled job never tells the script to go back.
+          set -- --project "$PROJECT" --region "$REGION" --service example-api
+          if [ -n "$PUBLIC_URL" ]; then
+            set -- "$@" --public-url "$PUBLIC_URL"
+          fi
+          if [ "$QUIET" = true ]; then
+            set -- "$@" --allow-no-requests
+          fi
+          exec python3 scripts/deploy.py deploy "$@" --migrate-job example-api-migrate \
+            --image "$IMAGE@$DIGEST" --undo-file "$RUNNER_TEMP/previous-revision"
+      - name: Bring the traffic back, if the step above was killed
+        if: ${{ !success() }}
+        env:
+          PROJECT: ${{ vars.PROJECT_ID }}
+          REGION: ${{ vars.REGION }}
+        run: |
+          file="$RUNNER_TEMP/previous-revision"
+          if [ -s "$file" ]; then
+            python3 scripts/deploy.py rollback --project "$PROJECT" --region "$REGION" \
+              --service example-api --to "$(cat "$file")" # ADAPT: the same name
+          fi

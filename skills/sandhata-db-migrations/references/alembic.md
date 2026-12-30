@@ -49,6 +49,6 @@ If you changed the order after a shared development database had run it, that da
 3. Release the code. The service's own login can't change the schema.
 4. The service can check at start that the database is at least at the revision it needs. It doesn't migrate.
 
-Use the same image for the job as for the service, so that they contain the same migrations. **After a rollback the older image doesn't know the newest revision:** `alembic` then stops with "Can't locate revision". So a rollback skips the migration step.
+Use the same image for the job as for the service, so that they contain the same migrations. **After a rollback the older image doesn't know the newest revision:** `alembic` then stops with "Can't locate revision". So a rollback skips the migration step. `sandhata-cloud-deploy` has a deploy script for Cloud Run that works in this order.
 
 `alembic current --check-heads` tells whether a database is up to date.
