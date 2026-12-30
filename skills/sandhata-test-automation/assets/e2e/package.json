@@ -1,0 +1,26 @@
+{
+  "name": "e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22",
+    "npm": ">=11.10.0"
+  },
+  "scripts": {
+    "lint": "tsc && eslint --max-warnings=0 .",
+    "test": "playwright test",
+    "test:repeat": "playwright test --repeat-each=20 --retries=0",
+    "browsers": "playwright install --with-deps chromium"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@typescript/native": "npm:typescript@7.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-playwright": "2.12.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0"
+  }
+}

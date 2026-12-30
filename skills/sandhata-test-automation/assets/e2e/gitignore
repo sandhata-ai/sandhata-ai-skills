@@ -1,0 +1,6 @@
+# Save as .gitignore next to playwright.config.ts.
+node_modules/
+# Signed-in sessions, traces and reports hold cookies and page content.
+.auth/
+test-results/
+playwright-report/

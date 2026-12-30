@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.13.0] - 2026-12-30
+
+### Added
+- `sandhata-test-automation` 0.1.0 (optional, adaptive tier, draft): which test belongs at which level, and how to run it safely, for browser, API, contract and load tests. It covers tenancy tests, a method for flaky tests, and load tests with agreed targets. Templates for Playwright, Schemathesis and k6 stay on a local address unless someone changes that on purpose. The published skills consulted are listed in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-python` 0.4.3 and `sandhata-typescript` 0.1.1 point to it for tests against the whole running system.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

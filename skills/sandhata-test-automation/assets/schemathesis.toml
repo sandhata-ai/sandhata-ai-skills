@@ -1,0 +1,25 @@
+# Checks a running API against its own OpenAPI schema:
+#   st run http://127.0.0.1:8000/openapi.json
+# It sends real requests that create, change and DELETE data. Use a throwaway instance only.
+# It stores requests and answers in .schemathesis/, so add that folder to .gitignore.
+
+# ADAPT the port, not the host. Every request goes here, wherever the schema was read from, so
+# a wrong address on the command line can't send the test traffic to a deployed system.
+origin = "http://127.0.0.1:8000"
+
+# The token of a test user. An unset variable is an error.
+headers = { Authorization = "Bearer ${API_TEST_TOKEN}" }
+
+# Fails when an operation answers only 401 or 403. With a wrong or expired token that's nearly
+# all of them, and nothing has been tested. If it's one operation that this user may not call, run
+# that one separately with a user who may.
+[warnings]
+fail-on = ["missing_auth"]
+
+[generation]
+max-examples = 50 # per operation; raise it for a nightly run
+
+# ADAPT: operations that must not run, such as one that sends real email.
+# [[operations]]
+# include-operation-id = "sendInvoiceEmail"
+# enabled = false

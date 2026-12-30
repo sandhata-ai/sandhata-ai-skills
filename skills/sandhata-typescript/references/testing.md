@@ -36,7 +36,7 @@ test.each([
 Run against the **real dependency**, such as a migrated throwaway Postgres. Read its address from the environment, and **fail when it's missing**: a skipped test hasn't passed. **Create keys and secrets inside the test,** and clean up every row and file. `npm run test:integration` fails when it finds no tests, and the lint rules refuse `.skip`, `.only`, `.skipIf`, `.runIf` and `.todo`, because a run in which everything is skipped still passes.
 
 ## Browser tests
-Keep them to the few journeys that must not break: sign in, the main task, payment. Use Playwright with role locators and its waiting assertions (`await expect(locator).toBeVisible()`), a new user or tenant per test, and a trace on failure. Never `waitForTimeout`. `sandhata-ci-efficiency` says when to run them.
+Keep them to the few journeys that must not break: sign in, the main task, payment. Use Playwright with role locators and its waiting assertions (`await expect(locator).toBeVisible()`), a new user or tenant per test, and a trace on failure. Never `waitForTimeout`. `sandhata-test-automation` has a template and covers API and load tests too, and `sandhata-ci-efficiency` says when to run them.
 
 ## Coverage
 

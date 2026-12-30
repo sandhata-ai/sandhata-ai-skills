@@ -56,6 +56,7 @@ if os.environ.get("APP_INTEGRATION") != "1":
 - **Mint test keys and secrets inside the fixture.** Never read real credentials.
 - Where the system has a reference implementation (for example a verifier in another language), check the output against it.
 - A test that is skipped hasn't passed. CI should confirm the integration job actually ran its tests.
+- For tests against the whole running system (browser, API, contract, load), use `sandhata-test-automation`.
 
 ## Regression tests
 
