@@ -2,6 +2,14 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.20.0] - 2026-12-31
+
+### Added
+- A hook for Claude Code that shows what each turn used in tokens, with the models and an estimate at list price. It reads the session's transcript, so the report itself costs no tokens. It also keeps a log in `.git/sandhata/`, with figures, model and skill names and no content, and `usage-report` adds that up by model and by skill. See [token use](docs/hooks.md#token-use). Re-run `install_hooks.py` in a repository to get it.
+
+### Changed
+- `sandhata-code-review` 0.4.1: clearer order of two sentences in the posting guide.
+
 ## [0.19.0] - 2026-12-31
 
 ### Changed

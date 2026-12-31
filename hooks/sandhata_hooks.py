@@ -8,12 +8,18 @@ Subcommands (each reads the tool's hook JSON on stdin):
            that no reviewer has approved.
   format   PostToolUse: format the files the agent just edited (ruff, prettier) if available.
 
-  python3 sandhata_hooks.py <context|guard|format> --tool <claude|codex|cursor|copilot>
+  usage    Stop (Claude Code only): show the user what the turn used in tokens, and log it.
 
-One more subcommand is run by the reviewer (an agent or a person), not by the tool:
+  python3 sandhata_hooks.py <context|guard|format|usage> --tool <claude|codex|cursor|copilot>
+
+Two more subcommands are run by an agent or a person, not by the tool:
   approve  Record that the current changes passed review, so that `guard` lets them be pushed.
 
   python3 sandhata_hooks.py approve [--committed | --rev REF ...] [file or directory ...]
+
+  usage-report  Add up the logged token use, by model and by skill.
+
+  python3 sandhata_hooks.py usage-report [--days 30]
 
 Blocking uses exit code 2 with the reason on stderr, which all four tools treat as "deny".
 Cursor and Copilot also get their JSON decision on stdout. Hooks are guard rails, not a
@@ -34,6 +40,7 @@ import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 
 HERE = Path(__file__).resolve().parent
 HYGIENE = HERE / "check_pr_hygiene.py"
@@ -879,11 +886,16 @@ def _working_tree(root: Path) -> set[tuple[str, str]]:
         return set(_states(root, tree, paths | set(changed), env).items())
 
 
-def _approvals_file(root: Path) -> Path:
+def _local_dir(root: Path) -> Path:
+    """Our folder inside .git: never committed, and shared by all worktrees."""
     common = _git(root, "rev-parse", "--git-common-dir")
     if not common:
         raise GitError("not a git repository")
-    return (root / common).resolve() / "sandhata" / "approvals.jsonl"
+    return (root / common).resolve() / "sandhata"
+
+
+def _approvals_file(root: Path) -> Path:
+    return _local_dir(root) / "approvals.jsonl"
 
 
 def _approved(root: Path) -> set[tuple[str, str]]:
@@ -1207,9 +1219,49 @@ def context(p: dict, tool: str) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- token use
+
+
+def _usage_module() -> ModuleType:
+    sys.dont_write_bytecode = True  # no __pycache__ in the user's repository
+    import sandhata_usage
+
+    return sandhata_usage
+
+
+def usage(p: dict, tool: str) -> int:
+    """Never holds up the turn: whatever goes wrong, the user only misses a line."""
+    if tool != "claude" or os.environ.get("SANDHATA_USAGE", "").lower() == "off":
+        return 0
+    try:
+        sandhata_usage = _usage_module()
+        project = os.environ.get("CLAUDE_PROJECT_DIR")
+        root = Path(project) if project else start_dir(p)
+        text = sandhata_usage.record(p, _local_dir(root))
+    except Exception as exc:  # the transcript's format can change with any release
+        _warn(f"no token count for this turn ({type(exc).__name__}: {exc})")
+        return 0
+    if text:
+        print(json.dumps({"systemMessage": text}))  # for the user, not for the model
+    return 0
+
+
+def usage_report(days: int) -> int:
+    sandhata_usage = _usage_module()
+    try:
+        print(sandhata_usage.report(_local_dir(Path.cwd()), days))
+    except GitError as exc:
+        print(f"usage-report: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=("context", "guard", "format", "approve"))
+    ap.add_argument(
+        "command",
+        choices=("context", "guard", "format", "usage", "approve", "usage-report"),
+    )
     ap.add_argument("--tool", choices=TOOLS)
     ap.add_argument(
         "--committed",
@@ -1221,16 +1273,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--rev", action="append", help="approve: another branch or tag, as committed"
     )
+    ap.add_argument("--days", type=int, default=30, help="usage-report: how far back")
     ap.add_argument("files", nargs="*", help="approve: only these files or directories")
     a = ap.parse_intermixed_args(argv)
     if a.command == "approve":
         return approve(a.rev or [], a.files)
+    if a.command == "usage-report":
+        return usage_report(a.days)
     if not a.tool:
         ap.error("--tool is required")
     payload = load_payload()
-    return {"context": context, "guard": guard, "format": fmt}[a.command](
-        payload, a.tool
-    )
+    handlers = {"context": context, "guard": guard, "format": fmt, "usage": usage}
+    return handlers[a.command](payload, a.tool)
 
 
 if __name__ == "__main__":

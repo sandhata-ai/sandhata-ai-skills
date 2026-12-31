@@ -81,10 +81,11 @@ Every skill declares its tier (`metadata.model-tier`). The repo ships agents tha
 
 ## Recommended hooks
 
-Sandhata also recommends three **hooks**, commands each tool runs at fixed points whatever the model decides. One script covers Claude Code, Codex, Cursor and Copilot:
+Sandhata also recommends four **hooks**, commands each tool runs at fixed points whatever the model decides. One script covers Claude Code, Codex, Cursor and Copilot:
 - **Session start:** load the Sandhata standards and repo context.
 - **Before a tool runs:** block destructive commands, block reading secrets into the AI's context, run the secret scan before every commit and push, and block a push until a separate reviewer has approved the code.
 - **After an edit:** format the file.
+- **At the end of a turn** (Claude Code only): show what the turn used in tokens, and [log it on this machine](docs/hooks.md#token-use).
 
 Install them per repository with `install.sh … --scope project --hooks`. See [docs/hooks.md](docs/hooks.md) for the rules, the port for each tool, and their limits.
 

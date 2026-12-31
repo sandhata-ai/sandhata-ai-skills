@@ -8,6 +8,9 @@
     ],
     "PostToolUse": [
       {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" format --tool claude", "timeout": 60}]}
+    ],
+    "Stop": [
+      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" usage --tool claude; exit 0", "timeout": 20}]}
     ]
   }
 }

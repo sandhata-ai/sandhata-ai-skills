@@ -22,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOK_SCRIPT = ROOT / "hooks" / "sandhata_hooks.py"
+USAGE = ROOT / "hooks" / "sandhata_usage.py"
 SCANNER = ROOT / "skills" / "sandhata-code-review" / "scripts" / "check_pr_hygiene.py"
 CONFIGS = ROOT / "configs" / "hooks"
 MARK = "sandhata_hooks.py"
@@ -112,7 +113,7 @@ def install(target: Path, tools: list[str], dry_run: bool = False) -> list[str]:
         plans.append((path, json.dumps(merged, indent=2) + "\n"))
 
     hook_dir = target / ".sandhata" / "hooks"
-    for src in (HOOK_SCRIPT, SCANNER):
+    for src in (HOOK_SCRIPT, USAGE, SCANNER):
         log.append(f"copy  {src.name} -> {hook_dir / src.name}")
         if not dry_run:
             hook_dir.mkdir(parents=True, exist_ok=True)
