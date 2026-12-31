@@ -11,6 +11,10 @@ Standard library only. Run from the repository root.
 Prints one `path:line  [BLOCKER] ...` per finding, with secret values masked.
 Exit code: 0 = clean, 1 = findings, 2 = usage or git error.
 A line containing `secret-scan: allow` is skipped (for documented test fixtures only).
+
+An env file that a repository keeps on purpose, with no secrets in it, can be listed with its exact
+path in `.sandhata/allowed-env-files` (one per line, `#` starts a comment). The list counts once it
+is committed. The contents are still scanned, also values without quotes. Keys can't be listed.
 """
 
 from __future__ import annotations
@@ -72,6 +76,11 @@ ALLOWED_FILES = [
     "*.env.example",
     "*.pub",
 ]
+
+# Env files that a repository keeps on purpose: the only forbidden names that it can allow.
+ALLOW_LIST = ".sandhata/allowed-env-files"
+ENV_FILES = [".env", ".env.*", "*.env"]
+ENV_VALUE = re.compile(r"""^\s*(?:export\s+)?([\w.\-]+)\s*=\s*([^"'\s#][^\s]*)""")
 
 PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -176,6 +185,25 @@ def is_forbidden(path: str) -> bool:
         fnmatch.fnmatch(name, pat) or fnmatch.fnmatch(full, f"*/{pat}") or full == pat
         for pat in FORBIDDEN_FILES
     )
+
+
+def _quoted(m: re.Match[str]) -> str:
+    value = m[2].replace('"', "").replace("'", "")
+    return f'{m[1]}="{value}"'
+
+
+def allowed_env_files(rev: str) -> set[str]:
+    """The env files that the repository allows at this commit."""
+    out = subprocess.run(
+        ["git", "show", f"{rev}:{ALLOW_LIST}"], capture_output=True, text=True
+    )
+    lines = out.stdout.splitlines() if out.returncode == 0 else []
+    paths = (line.split("#", 1)[0].strip() for line in lines)
+    return {
+        p
+        for p in paths
+        if any(fnmatch.fnmatch(PurePosixPath(p).name.lower(), e) for e in ENV_FILES)
+    }
 
 
 def scan_line(path: str, lineno: int, text: str) -> list[Finding]:
@@ -284,18 +312,22 @@ def main(argv: list[str] | None = None) -> int:
 
     files, lines = collect(args)
     findings: list[Finding] = []
+    allowed = allowed_env_files(args.head if args.base else "HEAD")
     for f in files:
-        if is_forbidden(f):
+        if is_forbidden(f) and f not in allowed:
             findings.append(
                 Finding(
                     f,
                     1,
                     "Forbidden file committed",
-                    "secret/env/key files must never be committed; remove it, add it to .gitignore, rotate any values it held",
+                    "secret/env/key files must never be committed; remove it, add it to .gitignore, rotate any values it held"
+                    f" (an env file kept on purpose, without secrets: see {ALLOW_LIST} in the hooks docs)",
                 )
             )
     for path, entries in lines.items():
         for lineno, text in entries:
+            if path in allowed:  # its values usually have no quotes
+                text = ENV_VALUE.sub(_quoted, text)
             findings.extend(scan_line(path, lineno, text))
 
     if args.json:
