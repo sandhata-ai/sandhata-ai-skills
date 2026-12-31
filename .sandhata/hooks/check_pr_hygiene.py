@@ -158,13 +158,14 @@ class Finding:
 
 
 def git(*args: str) -> str:
+    """Output of a git command, with its line breaks as they are."""
     try:
-        return subprocess.run(
-            ["git", *args], check=True, capture_output=True, text=True
-        ).stdout
+        out = subprocess.run(["git", *args], check=True, capture_output=True).stdout
     except subprocess.CalledProcessError as exc:
-        sys.stderr.write(f"git {' '.join(args)} failed: {exc.stderr.strip()}\n")
+        error = exc.stderr.decode("utf-8", errors="replace").strip()
+        sys.stderr.write(f"git {' '.join(args)} failed: {error}\n")
         sys.exit(2)
+    return out.decode("utf-8", errors="replace")
 
 
 def mask(value: str) -> str:
@@ -195,7 +196,10 @@ def _quoted(m: re.Match[str]) -> str:
 def allowed_env_files(rev: str) -> set[str]:
     """The env files that the repository allows at this commit."""
     out = subprocess.run(
-        ["git", "show", f"{rev}:{ALLOW_LIST}"], capture_output=True, text=True
+        ["git", "show", f"{rev}:{ALLOW_LIST}"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
     )
     lines = out.stdout.splitlines() if out.returncode == 0 else []
     paths = (line.split("#", 1)[0].strip() for line in lines)
@@ -259,9 +263,11 @@ def added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
     """{path: [(new_line_number, text), ...]} for every added line in a unified diff (-U0)."""
     out: dict[str, list[tuple[int, str]]] = {}
     path, lineno = None, 0
-    for raw in diff.splitlines():
+    for raw in diff.split("\n"):  # splitlines() also splits at a form feed and others
         if raw.startswith("+++ "):
             target = raw[4:].strip()
+            if target.startswith('"'):  # git quotes a name with a special character
+                target = re.sub(r"\\(.)", r"\1", target[1:-1])
             path = None if target == "/dev/null" else re.sub(r"^b/", "", target)
             if path is not None:
                 out.setdefault(path, [])
@@ -278,7 +284,7 @@ def collect(
     args: argparse.Namespace,
 ) -> tuple[list[str], dict[str, list[tuple[int, str]]]]:
     if args.all:
-        files = [f for f in git("ls-files").splitlines() if f]
+        files = [f for f in git("ls-files", "-z").split("\0") if f]
         lines: dict[str, list[tuple[int, str]]] = {}
         for f in files:
             try:
@@ -290,11 +296,23 @@ def collect(
     rng = ["--cached"] if args.staged else [f"{args.base}...{args.head}"]
     files = [
         f
-        for f in git("diff", "--name-only", "--diff-filter=ACMR", *rng).splitlines()
+        for f in git("diff", "--name-only", "-z", "--diff-filter=ACMR", *rng).split(
+            "\0"
+        )
         if f
     ]
     return files, added_lines(
-        git("diff", "-U0", "--no-color", "--diff-filter=ACMR", *rng)
+        git(
+            *(
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "-U0",
+                "--no-color",
+                "--no-ext-diff",
+            ),
+            *("--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMR", *rng),
+        )
     )
 
 
@@ -310,6 +328,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="print findings as JSON")
     args = p.parse_args(argv)
 
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(
+            errors="replace"
+        )  # the system's encoding may lack a character
     files, lines = collect(args)
     findings: list[Finding] = []
     allowed = allowed_env_files(args.head if args.base else "HEAD")
