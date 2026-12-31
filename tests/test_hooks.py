@@ -345,7 +345,7 @@ class SecretGateTests(unittest.TestCase):
         git(self.repo, "add", "big.bin")
         r = self.guard("git commit -m big")
         self.assertEqual(r.returncode, 0)
-        self.assertIn("10 seconds): big.bin", r.stdout + r.stderr)
+        self.assertIn("content, 10 seconds): big.bin", r.stdout + r.stderr)
         (self.repo / "pay.py").write_text(f'KEY = "{STRIPE}"\n')
         git(self.repo, "add", "pay.py")
         self.assertEqual(self.guard("git commit -m big").returncode, 2)

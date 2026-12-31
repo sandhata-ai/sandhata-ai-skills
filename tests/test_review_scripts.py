@@ -200,7 +200,7 @@ class HygieneTests(unittest.TestCase):
         paths = sorted(f["path"] for f in json.loads(done.stdout))
         self.assertEqual(paths, ["*.lock", "a[1].lock", "z.py"])
         self.assertIn(
-            "not fully scanned for secrets (over the limit of 20 MB or 10 seconds): big.bin",
+            "(limits: 20 MB of new and 60 MB of old content, 10 seconds): big.bin",
             done.stderr,
         )
 
@@ -260,6 +260,37 @@ class HygieneTests(unittest.TestCase):
         found = [line.split(" ")[0] for line in done.stdout.splitlines()]
         self.assertEqual(found, ["z.py:1", "a.png:2"])
         self.assertIn("seconds): b.png, c.png\n", done.stderr)
+
+    def test_the_warning_names_only_what_is_left(self) -> None:
+        for name in ('a "b".png', "a\tb.png", "caf\u00e9 x.png"):
+            (self.repo.path / name).write_bytes(b"\0\n")
+        (self.repo.path / "d.png").write_bytes(b"\0\nx")
+        self.repo.commit("old")
+        for name in ('a "b".png', "a\tb.png", "caf\u00e9 x.png"):
+            (self.repo.path / name).write_bytes(b"\0\n\0\n")
+        (self.repo.path / "d.png").write_bytes(b"\0\n")  # it only loses a line
+        (self.repo.path / "e.png").write_bytes(b"\0\n" * 90)
+        run(["git", "add", "-A"], self.repo.path)
+        done = self.scan_with_clock(0.5)
+        self.assertIn("10 seconds): e.png\n", done.stderr)
+
+    def test_the_old_version_counts_for_the_limits(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.repo.write(".gitattributes", "*.bin -diff\n")
+        (self.repo.path / "huge.bin").write_bytes(b"x" * 60_000_001)
+        (self.repo.path / "long.bin").write_bytes(b"\n" * 90)
+        self.repo.commit("old")
+        for name in ("huge.bin", "small.bin"):
+            (self.repo.path / name).write_bytes(key)
+        run(["git", "add", "huge.bin", "small.bin"], self.repo.path)
+        done = run([sys.executable, str(HYGIENE), "--staged"], self.repo.path)
+        self.assertIn("small.bin:1", done.stdout)
+        self.assertIn("10 seconds): huge.bin\n", done.stderr)
+        # The clock also runs while removed lines are skipped.
+        run(["git", "reset", "-q", "--hard"], self.repo.path)
+        (self.repo.path / "long.bin").write_bytes(key)
+        run(["git", "add", "long.bin"], self.repo.path)
+        self.assertIn("10 seconds): long.bin\n", self.scan_with_clock(0.5).stderr)
 
     def test_a_scan_from_a_subfolder_covers_everything(self) -> None:
         self.repo.write(".gitattributes", "*.lock -diff\n")
