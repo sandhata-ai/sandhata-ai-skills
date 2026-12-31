@@ -21,11 +21,15 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import itertools
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+import time
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
@@ -157,10 +161,18 @@ class Finding:
     severity: str = "BLOCKER"
 
 
-def git(*args: str) -> str:
+# Binary and other hidden files are scanned last, smallest first, up to these limits (bytes and
+# seconds). So they can't use up the time of the hook that runs this, and stop the main scan.
+HIDDEN_LIMIT = 20_000_000
+HIDDEN_SECONDS = 10
+
+
+def git(*args: str, data: str = "") -> str:
     """Output of a git command, with its line breaks as they are."""
     try:
-        out = subprocess.run(["git", *args], check=True, capture_output=True).stdout
+        out = subprocess.run(
+            ["git", *args], check=True, capture_output=True, input=data.encode()
+        ).stdout
     except subprocess.CalledProcessError as exc:
         error = exc.stderr.decode("utf-8", errors="replace").strip()
         sys.stderr.write(f"git {' '.join(args)} failed: {error}\n")
@@ -263,21 +275,34 @@ def added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
     """{path: [(new_line_number, text), ...]} for every added line in a unified diff (-U0)."""
     out: dict[str, list[tuple[int, str]]] = {}
     path, lineno = None, 0
+    old = new = 0  # lines left in this hunk: until then, nothing is a header
     for raw in diff.split("\n"):  # splitlines() also splits at a form feed and others
-        if raw.startswith("+++ "):
+        if old > 0 or new > 0:
+            if raw.startswith("+"):
+                if path is not None:
+                    out[path].append((lineno, raw[1:]))
+                new -= 1
+                lineno += 1
+            elif raw.startswith("-"):
+                old -= 1
+            elif (
+                raw.startswith(" ") or not raw
+            ):  # git may drop the space of an empty line
+                old, new, lineno = old - 1, new - 1, lineno + 1
+        elif raw.startswith("+++ "):
             target = raw[4:].strip()
             if target.startswith('"'):  # git quotes a name with a special character
                 target = re.sub(r"\\(.)", r"\1", target[1:-1])
             path = None if target == "/dev/null" else re.sub(r"^b/", "", target)
             if path is not None:
                 out.setdefault(path, [])
-        elif raw.startswith("@@"):
-            m = re.search(r"\+(\d+)(?:,(\d+))?", raw)
-            lineno = int(m.group(1)) if m else 0
-        elif path is not None and raw.startswith("+") and not raw.startswith("+++"):
-            out[path].append((lineno, raw[1:]))
-            lineno += 1
+        elif m := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw):
+            old, lineno, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
     return out
+
+
+def _range(args: argparse.Namespace) -> list[str]:
+    return ["--cached"] if args.staged else [f"{args.base}...{args.head}"]
 
 
 def collect(
@@ -293,26 +318,74 @@ def collect(
             except (IsADirectoryError, FileNotFoundError):
                 continue
         return files, lines
-    rng = ["--cached"] if args.staged else [f"{args.base}...{args.head}"]
+    rng = _range(args)
     files = [
         f
-        for f in git("diff", "--name-only", "-z", "--diff-filter=ACMR", *rng).split(
+        for f in git("diff", "--name-only", "-z", "--diff-filter=ACMRT", *rng).split(
             "\0"
         )
         if f
     ]
-    return files, added_lines(
-        git(
-            *(
-                "-c",
-                "core.quotePath=false",
-                "diff",
-                "-U0",
-                "--no-color",
-                "--no-ext-diff",
-            ),
-            *("--src-prefix=a/", "--dst-prefix=b/", "--diff-filter=ACMR", *rng),
-        )
+    return files, added_lines(_diff(rng))
+
+
+def _diff(rng: list[str], *options: str, paths: list[str] | None = None) -> str:
+    return git(
+        *("--literal-pathspecs", "-c", "core.quotePath=false", "diff", "-U0"),
+        *("--no-color", "--no-ext-diff", "--no-textconv", "--diff-filter=ACMRT"),
+        *("--src-prefix=a/", "--dst-prefix=b/", *options, *rng, "--", *(paths or [])),
+    )
+
+
+def hidden_lines(
+    args: argparse.Namespace,
+) -> Iterator[tuple[str, list[tuple[int, str]]]]:
+    """Added lines of the changed files that a normal diff shows no lines for: binary files, and
+    what .gitattributes marks as -diff. Names on stderr what is over the limits."""
+    if args.all:
+        return  # reads every file anyway
+    end = time.monotonic() + HIDDEN_SECONDS
+    rng = _range(args)
+    todo, total = _hidden_files(rng), 0
+    while todo and time.monotonic() < end:
+        batch, size = [], 0
+        while todo and len(batch) < 200 and size < HIDDEN_LIMIT // 10:
+            if total + size + todo[0][0] > HIDDEN_LIMIT:
+                break
+            size += todo[0][0]
+            batch.append(todo.pop(0)[1])
+        if not batch:
+            break
+        total += size
+        yield from added_lines(_diff(rng, "--text", paths=batch)).items()
+    if todo:
+        names = ", ".join(path for _size, path in todo[:5])
+        more = f" and {len(todo) - 5} more" if len(todo) > 5 else ""
+        sys.stderr.write(f"warning: too large to scan for secrets: {names}{more}\n")
+
+
+def _hidden_files(rng: list[str]) -> list[tuple[int, str]]:
+    """(size, path) of each changed file without visible lines, smallest first."""
+    options = ["diff", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff"]
+    options += ["--no-textconv", "--diff-filter=ACMRT"]
+    stats = git(*options, "--numstat", *rng).split("\0")
+    hidden = {x.split("\t", 2)[2] for x in stats if x.startswith("-\t-\t")}
+    if not hidden:
+        return []
+    raw = git(*options, "--raw", *rng).split("\0")
+    hashes = {  # "<modes> <hashes> <status>", then the path
+        raw[i + 1]: raw[i].split()[3]
+        for i in range(0, len(raw) - 1, 2)
+        if raw[i + 1] in hidden
+    }
+    # One call for all: a call per file takes too long for a commit with many images.
+    sizes = git(
+        *("cat-file", "--batch-check=%(objectsize)"),
+        data="".join(f"{sha}\n" for sha in hashes.values()),
+    ).splitlines()
+    return sorted(  # "<hash> missing" if git doesn't have the object
+        (int(size) if size.isdigit() else 0, path)
+        for size, path in zip(sizes, hashes)  # noqa: B905 (Python 3.9 has no strict=)
     )
 
 
@@ -328,10 +401,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="print findings as JSON")
     args = p.parse_args(argv)
 
+    # The system's encoding may lack a character.
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(
-            errors="replace"
-        )  # the system's encoding may lack a character
+        stream.reconfigure(errors="replace")
+    os.chdir(
+        git("rev-parse", "--show-toplevel").rstrip("\r\n")
+    )  # git's paths start there
     files, lines = collect(args)
     findings: list[Finding] = []
     allowed = allowed_env_files(args.head if args.base else "HEAD")
@@ -346,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
                     f" (an env file kept on purpose, without secrets: see {ALLOW_LIST} in the hooks docs)",
                 )
             )
-    for path, entries in lines.items():
+    for path, entries in itertools.chain(lines.items(), hidden_lines(args)):
         for lineno, text in entries:
             if path in allowed:  # its values usually have no quotes
                 text = ENV_VALUE.sub(_quoted, text)
