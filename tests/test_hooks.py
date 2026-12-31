@@ -340,6 +340,16 @@ class SecretGateTests(unittest.TestCase):
         git(self.repo, "add", "app.py")
         self.assertEqual(self.guard("git commit -m 'add app'").returncode, 0)
 
+    def test_a_large_binary_file_is_named_and_the_rest_scanned(self) -> None:
+        (self.repo / "big.bin").write_bytes(b"\0\n" * 10_000_001)
+        git(self.repo, "add", "big.bin")
+        r = self.guard("git commit -m big")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("too large to scan for secrets: big.bin", r.stdout + r.stderr)
+        (self.repo / "pay.py").write_text(f'KEY = "{STRIPE}"\n')
+        git(self.repo, "add", "pay.py")
+        self.assertEqual(self.guard("git commit -m big").returncode, 2)
+
     def test_push_without_upstream_or_origin_passes_when_clean(self) -> None:
         self.assertEqual(self.guard("git push").returncode, 0)
 
@@ -585,6 +595,40 @@ class ReviewGateTests(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.push(cmd), "")
 
+    def test_a_push_of_another_repository_is_checked_there(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.approve()
+        with tempfile.TemporaryDirectory() as clean:
+            git(Path(clean), "init", "-q")
+            for cmd in (
+                f"builtin cd {self.repo}; git push",
+                f"builtin command cd {self.repo} && git push",
+                f"env -C /srv git -C {self.repo} push",
+            ):
+                self.assertEqual(self.push(cmd, Path(clean)), "", cmd)
+                self.write("app.py", "x = 2\n")
+                self.commit()
+                self.assertIn("app.py", self.push(cmd, Path(clean)), cmd)
+                git(self.repo, "reset", "-q", "--hard", "HEAD~1")
+
+    def test_a_word_cd_elsewhere_does_not_matter(self) -> None:
+        self.write("app.py", "x = 1\n")
+        self.commit()
+        self.approve()
+        for cmd in (
+            "grep cd app.py; git push",
+            "git log cd; git push",
+            "eval ls; git push",
+            "make cd && git push",
+            "echo cd; git push",
+            "test -d cd || git push",
+            "pushd /tmp; pushd /; popd; popd; git push",
+            "pushd /tmp; cd /; popd; git push",
+            "cd /tmp; (cd /; ls); cd - && git push",
+        ):
+            self.assertEqual(self.push(cmd), "", cmd)
+
     def test_what_the_hook_cannot_identify_is_refused(self) -> None:
         for cmd, text in (
             ('git push -u origin "$(git branch --show-current)"', "can't tell what"),
@@ -597,6 +641,20 @@ class ReviewGateTests(unittest.TestCase):
             ('cd "$R" && cd sub && git push', "which repository"),
             ('git -C "$R" push', "which repository"),
             (f"git --git-dir={self.repo}/.git push", "which repository"),
+            ("env -C /srv git push", "which repository"),
+            ("sudo -D /srv git push", "which repository"),
+            ("env -C /srv bash -c 'git push'", "which repository"),
+            ("coproc cd /srv; git push", "which repository"),
+            ("eval 'cd /srv'; git push", "which repository"),
+            ("trap 'cd /srv' DEBUG; git push", "which repository"),
+            ("function f { cd /srv; }; f; git push", "which repository"),
+            ("nosuchprogram cd /srv; git push", "which repository"),
+            ("cd /tmp; popd; git push", "which repository"),
+            ("eval 'cd /tmp'; popd; git push", "which repository"),
+            ("pushd /tmp; pushd; git push", "which repository"),
+            ("pushd /tmp; popd -n; git push", "which repository"),
+            ("pushd -n /tmp; git push", "which repository"),
+            ("cd -; git push", "which repository"),
             (f"GIT_DIR={self.repo}/.git git push", "which repository"),
         ):
             with self.subTest(cmd=cmd):
@@ -1472,6 +1530,13 @@ class AllowedEnvFilesTests(unittest.TestCase):
             "timeout -k5 10 cat .env",
             "time -o log cat .env",
             "trap 'cat .env' EXIT",
+            "trap -- 'cat .env' EXIT",
+            "env -a name cat .env",
+            "env --argv0 name cat .env",
+            "env --chd /srv cat .env",
+            "builtin command cat .env",
+            "coproc cat .env",
+            "function f { cat .env; }; f",
         ):
             self.assertTrue(self.blocked(command), command)
         for command in (
@@ -1483,6 +1548,10 @@ class AllowedEnvFilesTests(unittest.TestCase):
             "time -p ls",
         ):
             self.assertFalse(self.blocked(command), command)
+
+    def test_a_shortened_option_that_moves_counts(self) -> None:
+        self.commit_list()
+        self.assertTrue(self.blocked("sudo --log cat deploy/config/api.dev.env"))
 
     def test_harmless_commands_on_listed_files_are_allowed(self) -> None:
         folder = self.repo / "cd"

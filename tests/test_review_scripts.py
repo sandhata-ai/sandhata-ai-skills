@@ -6,6 +6,7 @@ Fake secrets are assembled at runtime so this file never contains one itself.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -178,6 +179,106 @@ class HygieneTests(unittest.TestCase):
             run(["git", "add", "app.py"], self.repo.path)
             code, findings = self.repo.hygiene("--staged")
             self.assertEqual((code, len(findings)), (1, 1), repr(char))
+
+    def test_files_without_a_visible_diff_are_scanned(self) -> None:
+        self.repo.write(".gitattributes", "*.lock -diff\n*.txt diff=short\n")
+        run(["git", "config", "diff.short.textconv", "head -c 1"], self.repo.path)
+        for name in ("a.lock", "a.txt"):
+            self.repo.write(name, f"x\nkey = '{STRIPE}'\n")
+        run(["git", "add", "-A"], self.repo.path)
+        _, findings = self.repo.hygiene("--staged")
+        found = sorted((f["path"], f["line"]) for f in findings)
+        self.assertEqual(found, [("a.lock", 2), ("a.txt", 2)])
+
+    def test_large_binary_files_do_not_stop_the_scan(self) -> None:
+        self.repo.write(".gitattributes", "*.lock -diff\n")
+        for name in ("a[1].lock", "*.lock", "z.py"):
+            self.repo.write(name, f"key = '{STRIPE}'\n")
+        (self.repo.path / "big.bin").write_bytes(b"\0\n" * 10_000_001)
+        run(["git", "add", "-A"], self.repo.path)
+        done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
+        paths = sorted(f["path"] for f in json.loads(done.stdout))
+        self.assertEqual(paths, ["*.lock", "a[1].lock", "z.py"])
+        self.assertIn("too large to scan for secrets: big.bin", done.stderr)
+
+    def git_calls(self) -> int:
+        """Scan the staged files, find the key in z.py, and count the git processes."""
+        trace = self.repo.path / ".git" / "trace"
+        env = {**os.environ, "GIT_TRACE2_EVENT": str(trace)}
+        done = subprocess.run(
+            [sys.executable, str(HYGIENE), "--staged", "--json"],
+            cwd=self.repo.path,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual([f["path"] for f in json.loads(done.stdout)], ["z.py"])
+        calls = trace.read_text().count('"event":"start"')
+        trace.unlink()
+        return calls
+
+    def test_many_binary_files_take_few_git_calls(self) -> None:
+        self.repo.write("z.py", f"key = '{STRIPE}'\n")
+        (self.repo.path / "0.png").write_bytes(b"\0\n")
+        run(["git", "add", "-A"], self.repo.path)
+        few = self.git_calls()
+        for i in range(1, 400):
+            (self.repo.path / f"{i}.png").write_bytes(b"\0%d\n" % i)
+        run(["git", "add", "-A"], self.repo.path)
+        self.assertEqual(self.git_calls(), few + 1)  # a second batch of 200
+
+    def test_hidden_files_have_a_time_limit(self) -> None:
+        self.repo.write("z.py", f"key = '{STRIPE}'\n")
+        (self.repo.path / "a.png").write_bytes(b"\0\n")
+        run(["git", "add", "-A"], self.repo.path)
+        code = "import runpy, sys, time; t = iter(range(0, 9**9, 99)); "
+        code += "time.monotonic = lambda: next(t); sys.argv = sys.argv[1:]; "
+        code += "runpy.run_path(sys.argv[0], run_name='__main__')"
+        done = run(
+            [sys.executable, "-c", code, str(HYGIENE), "--staged"], self.repo.path
+        )
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("z.py:1", done.stdout)
+        self.assertIn("too large to scan for secrets: a.png", done.stderr)
+
+    def test_a_scan_from_a_subfolder_covers_everything(self) -> None:
+        self.repo.write(".gitattributes", "*.lock -diff\n")
+        self.repo.write("s/a.lock", f"key = '{STRIPE}'\n")
+        run(["git", "add", "-A"], self.repo.path)
+        for mode in ("--staged", "--all"):
+            done = run([sys.executable, str(HYGIENE), mode], self.repo.path / "s")
+            self.assertIn("s/a.lock:1", done.stdout, mode)
+
+    def test_a_link_that_becomes_a_file_is_scanned(self) -> None:
+        link = self.repo.path / "l.py"
+        link.symlink_to("README.md")
+        self.repo.commit("link")
+        link.unlink()
+        self.repo.write("l.py", f"key = '{STRIPE}'\n")
+        run(["git", "add", "-A"], self.repo.path)
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([f["path"] for f in findings], ["l.py"])
+
+    def test_an_empty_context_line_counts(self) -> None:
+        self.repo.write("a.py", "a\n\nb\n")
+        self.repo.commit("old")
+        run(["git", "config", "diff.interHunkContext", "5"], self.repo.path)
+        run(["git", "config", "diff.suppressBlankEmpty", "true"], self.repo.path)
+        self.repo.write("a.py", "c\n\nd\n")
+        self.repo.write("b.py", f"key = '{STRIPE}'\n")
+        run(["git", "add", "-A"], self.repo.path)
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([(f["path"], f["line"]) for f in findings], [("b.py", 1)])
+
+    def test_a_line_that_looks_like_a_header_is_a_line(self) -> None:
+        self.repo.write("a.sql", "-- old\nx\ny\nz\n")
+        self.repo.commit("old")
+        run(["git", "config", "diff.interHunkContext", "5"], self.repo.path)
+        text = f"++ /dev/null\nx\ny\nz\n@@ -1 +90 @@\nkey = '{STRIPE}'"
+        self.repo.write("a.sql", text)
+        run(["git", "add", "-A"], self.repo.path)
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([(f["path"], f["line"]) for f in findings], [("a.sql", 6)])
 
     def test_special_characters_in_a_path(self) -> None:
         self.repo.write("caf\u00e9/.env", "A=1\n")
