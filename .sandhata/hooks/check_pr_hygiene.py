@@ -271,34 +271,29 @@ def scan_line(path: str, lineno: int, text: str) -> list[Finding]:
     return found
 
 
-def added_lines(diff: str) -> dict[str, list[tuple[int, str]]]:
-    """{path: [(new_line_number, text), ...]} for every added line in a unified diff (-U0)."""
-    out: dict[str, list[tuple[int, str]]] = {}
+def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
+    """(path, new line number, text) of every added line in a unified diff (-U0)."""
     path, lineno = None, 0
     old = new = 0  # lines left in this hunk: until then, nothing is a header
     for raw in diff.split("\n"):  # splitlines() also splits at a form feed and others
         if old > 0 or new > 0:
             if raw.startswith("+"):
                 if path is not None:
-                    out[path].append((lineno, raw[1:]))
+                    yield path, lineno, raw[1:]
                 new -= 1
                 lineno += 1
             elif raw.startswith("-"):
                 old -= 1
-            elif (
-                raw.startswith(" ") or not raw
-            ):  # git may drop the space of an empty line
+            elif raw.startswith(" ") or not raw:
+                # context; git may drop the space of an empty line
                 old, new, lineno = old - 1, new - 1, lineno + 1
         elif raw.startswith("+++ "):
             target = raw[4:].strip()
             if target.startswith('"'):  # git quotes a name with a special character
                 target = re.sub(r"\\(.)", r"\1", target[1:-1])
             path = None if target == "/dev/null" else re.sub(r"^b/", "", target)
-            if path is not None:
-                out.setdefault(path, [])
         elif m := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw):
             old, lineno, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
-    return out
 
 
 def _range(args: argparse.Namespace) -> list[str]:
@@ -307,17 +302,11 @@ def _range(args: argparse.Namespace) -> list[str]:
 
 def collect(
     args: argparse.Namespace,
-) -> tuple[list[str], dict[str, list[tuple[int, str]]]]:
+) -> tuple[list[str], Iterator[tuple[str, int, str]]]:
+    """The files to check, and (path, line number, text) of the lines to check."""
     if args.all:
         files = [f for f in git("ls-files", "-z").split("\0") if f]
-        lines: dict[str, list[tuple[int, str]]] = {}
-        for f in files:
-            try:
-                with open(f, encoding="utf-8", errors="ignore") as fh:
-                    lines[f] = [(i, t.rstrip("\n")) for i, t in enumerate(fh, 1)]
-            except (IsADirectoryError, FileNotFoundError):
-                continue
-        return files, lines
+        return files, _all_lines(files)
     rng = _range(args)
     files = [
         f
@@ -326,7 +315,18 @@ def collect(
         )
         if f
     ]
-    return files, added_lines(_diff(rng))
+    # The hidden files last, so that their limits never cost a normal line.
+    return files, itertools.chain(added_lines(_diff(rng)), hidden_lines(rng))
+
+
+def _all_lines(files: list[str]) -> Iterator[tuple[str, int, str]]:
+    for f in files:
+        try:
+            with open(f, encoding="utf-8", errors="ignore") as fh:
+                for i, text in enumerate(fh, 1):
+                    yield f, i, text.rstrip("\n")
+        except (IsADirectoryError, FileNotFoundError):
+            continue
 
 
 def _diff(rng: list[str], *options: str, paths: list[str] | None = None) -> str:
@@ -337,17 +337,13 @@ def _diff(rng: list[str], *options: str, paths: list[str] | None = None) -> str:
     )
 
 
-def hidden_lines(
-    args: argparse.Namespace,
-) -> Iterator[tuple[str, list[tuple[int, str]]]]:
+def hidden_lines(rng: list[str]) -> Iterator[tuple[str, int, str]]:
     """Added lines of the changed files that a normal diff shows no lines for: binary files, and
     what .gitattributes marks as -diff. Names on stderr what is over the limits."""
-    if args.all:
-        return  # reads every file anyway
     end = time.monotonic() + HIDDEN_SECONDS
-    rng = _range(args)
     todo, total = _hidden_files(rng), 0
-    while todo and time.monotonic() < end:
+    left: list[str] = []  # of the batch in which the time ran out
+    while todo and not left and time.monotonic() < end:
         batch, size = [], 0
         while todo and len(batch) < 200 and size < HIDDEN_LIMIT // 10:
             if total + size + todo[0][0] > HIDDEN_LIMIT:
@@ -357,11 +353,25 @@ def hidden_lines(
         if not batch:
             break
         total += size
-        yield from added_lines(_diff(rng, "--text", paths=batch)).items()
-    if todo:
-        names = ", ".join(path for _size, path in todo[:5])
-        more = f" and {len(todo) - 5} more" if len(todo) > 5 else ""
-        sys.stderr.write(f"warning: too large to scan for secrets: {names}{more}\n")
+        done: set[str] = set()
+        current = ""
+        for path, lineno, text in added_lines(_diff(rng, "--text", paths=batch)):
+            if path != current:
+                done.add(current)
+                current = path
+            if time.monotonic() >= end:  # one file can have millions of lines
+                left = [p for p in batch if p not in done]
+                break
+            yield path, lineno, text
+    left += [path for _size, path in todo]
+    if left:
+        limits = f"{HIDDEN_LIMIT // 1_000_000} MB or {HIDDEN_SECONDS} seconds"
+        names = ", ".join(left[:5]) + (
+            f" and {len(left) - 5} more" if len(left) > 5 else ""
+        )
+        sys.stderr.write(
+            f"warning: not fully scanned for secrets (over the limit of {limits}): {names}\n"
+        )
 
 
 def _hidden_files(rng: list[str]) -> list[tuple[int, str]]:
@@ -421,11 +431,10 @@ def main(argv: list[str] | None = None) -> int:
                     f" (an env file kept on purpose, without secrets: see {ALLOW_LIST} in the hooks docs)",
                 )
             )
-    for path, entries in itertools.chain(lines.items(), hidden_lines(args)):
-        for lineno, text in entries:
-            if path in allowed:  # its values usually have no quotes
-                text = ENV_VALUE.sub(_quoted, text)
-            findings.extend(scan_line(path, lineno, text))
+    for path, lineno, text in lines:
+        if path in allowed:  # its values usually have no quotes
+            text = ENV_VALUE.sub(_quoted, text)
+        findings.extend(scan_line(path, lineno, text))
 
     if args.json:
         print(json.dumps([asdict(f) for f in findings], indent=2))

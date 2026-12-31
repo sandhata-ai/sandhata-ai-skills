@@ -832,7 +832,7 @@ def _scan(root: Path, mode: list[str]) -> str | None:
             "secret scan failed (git error); commit/push not scanned. CI will still scan."
         )
     for line in out.stderr.splitlines():
-        if line.startswith("warning: too large"):
+        if line.startswith("warning: not fully scanned"):
             _warn(line[len("warning: ") :])
     return None
 
