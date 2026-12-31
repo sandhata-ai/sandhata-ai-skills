@@ -6,6 +6,7 @@ Skills tell an AI assistant *how* to work. **Hooks** are commands the tool itsel
 |---|---|---|
 | **Session start** | Gives the agent short repo facts: the Sandhata standards, the branch, uncommitted changes, the last 3 commits, and your own notes from `.sandhata/session-notes.md` (gitignored) | The agent starts with the right rules and context, so you don't re-explain where you left off |
 | **Before a tool runs** (pre-tool) | Blocks destructive or policy-breaking commands. Runs the secret scan before `git commit` and `git push`. **Blocks a push until a reviewer has approved the code** ([review gate](#the-review-gate)). Blocks reading secret files into the AI's context. | A deterministic guard rail that doesn't depend on the model remembering the rules |
+| **When a turn ends** (stop, Claude Code only) | Shows you what the turn used in tokens, and adds it to a local log ([token use](#token-use)) | You see what a task costs, without spending tokens on the report |
 | **After a file edit** (post-tool) | Formats the edited file with the repo's own formatter (`ruff format`, or `prettier` if it's installed in `node_modules`) | Consistent style without spending review time on it |
 
 The idea comes from popular Claude Code setups, for example [this write-up of SessionStart, PreToolUse and PostToolUse hooks](https://theaiarchitects.com/blog/best-claude-code-skills). We ported it to all four tools with one shared script.
@@ -54,6 +55,32 @@ To set the protected branches, use `SANDHATA_PROTECTED_BRANCHES` (default `main 
 - If the scanner is missing, times out (40 s) or hits a git error, the hook prints a warning and lets the command run. CI still scans.
 - The command check tokenises like a shell, but it isn't one. Deliberate evasion (aliases, `eval`, scripts written to disk, `xargs`) gets through.
 
+## Token use
+
+In Claude Code, you see a line like this at the end of each turn:
+
+```
+Tokens: 31k new, 255k cached, 4.1k written | Sonnet 5.5 | 2 subagents | about $0.18 at list price
+```
+
+- **new:** context that the model read for the first time. **cached:** context that it read again, at a small part of the price. **written:** its output, including thinking.
+- **Not a guess, and free:** the figures are those in the session's transcript, including subagents and compaction. The model doesn't count them, and the line isn't added to its context.
+- **The price is an estimate** at [list price](https://platform.claude.com/docs/en/about-claude/pricing). It isn't your bill, above all on a subscription. For a model that the script doesn't know, the line has no price.
+- **Interrupted turns** show no line. What they used is in the next line of the session, and so is a background agent's use after the turn ended.
+
+Each line is also added to `.git/sandhata/usage.jsonl`. It has the time, the first part of the session ID, tokens and price per model, the names of the skills loaded, and the number of subagents. It **never** has prompts, answers, code, file names or branch names. Next to it, `usage-state/` remembers what has been counted: the session ID, message IDs and names of transcript files, for 30 days. Neither is committed, and nothing is sent anywhere. To add it up by model and by skill:
+
+```bash
+python3 .sandhata/hooks/sandhata_hooks.py usage-report --days 30
+```
+
+An operation that costs far more than others of its kind is worth a look: a long session, a change that is too large, or an advanced model for routine work. See [token budgets](model-policy.md#token-budgets-recommendations-not-hard-limits).
+
+- **Turning it off:** set `SANDHATA_USAGE=off` in the environment the tool starts in.
+- **What is missing:** the calls and fees behind web search and web fetch aren't in the transcript. After the last line of a session, for example when you interrupt a turn and then close it or use `/clear`, nothing is counted any more. `/usage` in Claude Code shows the session's full figures.
+- **Limits:** Anthropic doesn't document the transcript's format. If it changes, the line disappears, and the turn goes on as normal. The turn in which you install the hook is counted from its start, and older turns aren't counted.
+- **Other tools:** the hooks of Codex, Cursor and Copilot don't document token figures at the end of a turn, so this is for Claude Code only. For a whole team, use the admin console or Claude Code's OpenTelemetry metrics.
+
 ## Install
 
 You need Python 3.9 or later on the PATH (the hooks call `python3`, or `python` in PowerShell). Hooks are installed **per repository** and committed, so the whole team and cloud agents get them:
@@ -67,7 +94,7 @@ python3 ~/sandhata-ai-skills/scripts/install_hooks.py --target /path/to/repo --t
 ```
 
 The installer:
-1. Copies `sandhata_hooks.py` and the secret scanner into `<repo>/.sandhata/hooks/`.
+1. Copies `sandhata_hooks.py`, `sandhata_usage.py` and the secret scanner into `<repo>/.sandhata/hooks/`.
 2. **Merges** the hooks into each tool's config. Your existing hooks and settings are kept. Earlier Sandhata entries are replaced, so re-running it also upgrades.
 3. Adds `.sandhata/session-notes.md` to `.gitignore`.
 4. Changes nothing if an existing config file isn't valid JSON. Use `--dry-run` to preview.
@@ -84,6 +111,7 @@ One script handles all four tools. It reads each tool's JSON on stdin and answer
 | **Session start** | `SessionStart` (startup, resume, clear, compact): plain text on stdout | `SessionStart`: plain text on stdout | `sessionStart`: `{"additional_context": …}` | `sessionStart`: `{"additionalContext": …}` |
 | **Pre-tool guard** | `PreToolUse`, matcher `Bash\|Read` | `PreToolUse`, matcher `Bash` | `beforeShellExecution` (`failClosed: true`) and `beforeReadFile` | `preToolUse` (every tool; the script ignores non-shell, non-read tools) |
 | **Post-edit format** | `PostToolUse`, matcher `Edit\|Write\|MultiEdit` | `PostToolUse`, matcher `Edit\|Write` (covers `apply_patch`) | `afterFileEdit` | `postToolUse` |
+| **End of a turn** | `Stop`: `{"systemMessage": …}`, shown to the user only | Not used | Not used | Not used |
 | **How a block works** | Exit 2, reason on stderr | Exit 2, reason on stderr | Exit 2, plus `{"permission":"deny", …}` | Exit 2, plus `{"permissionDecision":"deny", …}` |
 | **Before first use** | Nothing. Review it in `/hooks`. | **Trust the hooks once with `/hooks`** (Codex asks again whenever a hook changes) | Restart Cursor. Check **Settings → Hooks**. | Nothing for CLI and cloud agent. VS Code: hooks are in preview; keep `chat.useHooks` on. |
 
@@ -109,4 +137,4 @@ Add them in your personal config (`~/.claude/settings.json`, `~/.codex/hooks.jso
 
 ## Updating the policy
 
-The rules live in `hooks/sandhata_hooks.py` (`check_command`). Change them through a PR with tests in `tests/test_hooks.py`. Teams pick up a new version by re-running the installer.
+The rules live in `hooks/sandhata_hooks.py` (`check_command`). Change them through a PR with tests in `tests/test_hooks.py`. The prices for the token line are in `hooks/sandhata_usage.py` (`PRICES`), with tests in `tests/test_usage.py`: update them when Anthropic changes a price or releases a model. Teams pick up a new version by re-running the installer.

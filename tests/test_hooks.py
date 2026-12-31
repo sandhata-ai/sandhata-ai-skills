@@ -939,11 +939,13 @@ class InstallHooksTests(unittest.TestCase):
             ".github/hooks/sandhata.json",
             ".sandhata/hooks/sandhata_hooks.py",
             ".sandhata/hooks/check_pr_hygiene.py",
+            ".sandhata/hooks/sandhata_usage.py",
         ):
             self.assertTrue((self.repo / rel).is_file(), rel)
         self.assertEqual(
             json.loads((self.repo / ".cursor/hooks.json").read_text())["version"], 1
         )
+        self.assertIn("usage --tool claude", json.dumps(data["hooks"]["Stop"]))
         ignore = (self.repo / ".gitignore").read_text().splitlines()
         self.assertEqual(ignore.count(".sandhata/session-notes.md"), 1)
 
