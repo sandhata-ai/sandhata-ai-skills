@@ -42,8 +42,8 @@ Inline comments must target lines that are **in the diff** (added or context lin
 
 `event` is one of:
 - `REQUEST_CHANGES`: any BLOCKER or MAJOR finding
-- `APPROVE`: the verdict is APPROVED (step 5 of the skill)
-- `COMMENT`: use this when you can't approve or request changes, for example when reviewing your own PR (GitHub refuses both on your own PR). The summary still starts with ✅ Approved or ❌ Changes requested. Also use it for a preliminary review, whose summary starts with ⚠️ Preliminary, not approved.
+- `APPROVE`: no BLOCKER or MAJOR findings, and you checked against the hardening checklist
+- `COMMENT`: use this when you can't approve or request changes, for example when reviewing your own PR (GitHub refuses both on your own PR). The summary still starts with ✅ Approved or ❌ Changes requested. Also use it when nothing blocks but you couldn't open the hardening checklist. That summary starts with ⚠️ Preliminary, not approved.
 
 ### 3. Post it
 
@@ -68,7 +68,7 @@ Write `review.json` to a temporary file. Check that it's valid JSON first (`pyth
 ## Azure DevOps, GitLab and others
 
 Use the same structure: a top-level summary thread first, then one thread per finding on the file and line.
-- **Azure DevOps:** `az repos pr` with a thread per finding (`threadContext.filePath` and `rightFileStart.line`), and vote `-10` (rejected) or `10` (approved).
+- **Azure DevOps:** `az repos pr` with a thread per finding (`threadContext.filePath` and `rightFileStart.line`), and vote `-10` (rejected) or `10` (approved). A preliminary review doesn't vote.
 - **GitLab:** `glab mr note` for the summary, and discussions with a `position` per finding.
 
 ## No posting access

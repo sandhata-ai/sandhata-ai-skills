@@ -88,7 +88,7 @@ For each candidate finding, re-read the code around it (callers, guards, config)
 ### 5. Decide the verdict
 - **CHANGES REQUESTED** if there's any BLOCKER or MAJOR finding. That includes coverage below 100%, a secret, a forbidden file, failing tests or red CI.
 - **APPROVED** only when there are no BLOCKER or MAJOR findings. MINOR and NIT findings can still be posted inline with an approval.
-- **PRELIMINARY, not approved** when nothing blocks, but you couldn't open the hardening checklist or didn't run on an advanced model. Say which in the summary, and don't record an approval.
+- **PRELIMINARY, not approved** when nothing blocks, but you couldn't open the hardening checklist. Say so in the summary, and don't record an approval.
 
 ### 6. Post the review
 Post **one** review. Its body is the short summary, and every finding is an inline comment. The exact `gh` commands and JSON are in `references/posting-to-github.md`.
@@ -120,7 +120,7 @@ Severity levels:
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 
-**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once the verdict is APPROVED (step 5): run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 
