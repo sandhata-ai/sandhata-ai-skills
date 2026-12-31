@@ -39,7 +39,7 @@ deploy/config/api.staging.env
 - The hooks and the secret scan then allow these files. Everything else stays blocked, and only env files can be listed, not keys.
 - The contents are still scanned, more strictly than elsewhere: in these files, a value without quotes counts too.
 - **Listing a file is a person's decision,** because the AI can then read it. For reading and `git add`, the list and the file have to be on the remote's default branch. So an agent can't list a file for itself, and a new env file is added by a person. The secret scan already accepts the list of the commits it checks, because a reviewer sees it before the push.
-- In a command with `cd`, a relative path to a listed file stays blocked. Use the path from the current directory, or the full path.
+- In a command that changes directory (`cd`, `env -C`, `sudo -D`), a relative path to a listed file stays blocked. Use the path from the current directory, or the full path.
 
 ### The review gate
 

@@ -1188,6 +1188,18 @@ class PersonalHooksTests(unittest.TestCase):
         self.assertEqual(self.settings.read_text(), before)
         self.assertFalse((self.home / ".sandhata").exists())
 
+    def test_read_only_settings_are_left_alone(self) -> None:
+        self.settings.parent.mkdir()
+        self.settings.write_text("{}")
+        self.settings.chmod(0o444)
+        if os.access(self.settings, os.W_OK):
+            self.skipTest("root can write to it anyway")
+        done = self.install("--user")
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("read-only", done.stderr)
+        self.assertEqual(self.settings.read_text(), "{}")
+        self.assertFalse((self.home / ".sandhata").exists())
+
     def test_a_failed_replace_keeps_the_settings(self) -> None:
         self.settings.parent.mkdir()
         self.settings.write_text("{}")
@@ -1283,6 +1295,36 @@ class PortableCommandTests(unittest.TestCase):
             # Claude Code sets this, so a new field can't switch the guard off there.
             done = self.fire(shell, "PreToolUse", payload, CLAUDECODE="1")
             self.assertTrue(denied(done), done.stderr)
+
+    def test_text_in_any_encoding_is_checked(self) -> None:
+        """A tool sends UTF-8. The system may expect another encoding, as Windows often does."""
+        ascii_only = {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+        payload = bash("echo \u201dé\u201d; git push --force", str(self.repo))
+        raw = json.dumps(payload, ensure_ascii=False).encode()
+        for data in (raw, b"\xef\xbb\xbf" + raw, raw.replace("é".encode(), b"\xe9")):
+            for shell in self.shells:
+                done = subprocess.run(
+                    [*shell, self.commands["PreToolUse"]],
+                    input=data,
+                    env={
+                        **os.environ,
+                        **ascii_only,
+                        "CLAUDE_PROJECT_DIR": str(self.repo),
+                    },
+                    capture_output=True,
+                )
+                self.assertIn(b'"deny"', done.stdout, done.stderr)
+
+    def test_a_payload_that_breaks_the_guard_says_so(self) -> None:
+        script = self.repo / ".sandhata" / "hooks" / "sandhata_hooks.py"
+        text = script.read_text(encoding="utf-8")
+        text = text.replace(
+            "def load_payload(", "def load_payload(): 1 / 0\n\n\ndef _("
+        )
+        script.write_text(text, encoding="utf-8")
+        for shell in self.shells:
+            done = self.fire(shell, "PreToolUse", bash("ls"))
+            self.assertIn("didn't check this", json.loads(done.stdout)["systemMessage"])
 
     def test_a_broken_guard_says_so(self) -> None:
         script = self.repo / ".sandhata" / "hooks" / "sandhata_hooks.py"
@@ -1390,6 +1432,75 @@ class AllowedEnvFilesTests(unittest.TestCase):
         ):
             self.assertTrue(self.blocked(command), command)
         self.assertFalse(self.blocked(f"cd {other} && cat {self.repo / path}"))
+
+    def test_other_ways_to_change_directory(self) -> None:
+        self.commit_list()
+        path = "deploy/config/api.dev.env"
+        for command in (
+            f"sudo -D /srv cat {path}",
+            f"sudo -u me --chdir=/srv cat {path}",
+            f"sudo -i cat {path}",
+            f"env \\\n -C /srv cat {path}",
+            f"env -C/srv cat {path}",
+            f"timeout 5 env --chdir /srv cat {path}",
+            f"builtin cd /srv; cat {path}",
+            f"builtin command cd /srv; cat {path}",
+            f"function f {{ cd /srv; }}; f; cat {path}",
+            f"coproc cd /srv; cat {path}",
+            f"trap 'cd /srv' DEBUG; cat {path}",
+            f"env -S '-C /srv cat {path}'",
+            f"sudo -iu me cat {path}",
+            f"if true; then cd /srv; fi; cat {path}",
+            f"(cd /srv && cat {path})",
+            f"echo $(cd /srv && cat {path})",
+            f"eval 'cd /srv'; cat {path}",
+            f"bash -c \"bash -c 'cd /srv; cat {path}'\"",
+        ):
+            self.assertTrue(self.blocked(command), command)
+
+    def test_a_wrapper_does_not_hide_the_command(self) -> None:
+        for command in (
+            "sudo --chdir /srv cat .env",
+            "sudo --chdir=/srv cat .env",
+            "sudo -T 5 cat .env",
+            "sudo -nu me -- cat .env",
+            "env -iC /srv cat .env",
+            "env -S 'cat .env'",
+            "env -S'A=1 cat' .env",
+            "env --split-string='cat .env'",
+            'env -S "cat \'.env"',
+            "timeout -k5 10 cat .env",
+            "time -o log cat .env",
+            "trap 'cat .env' EXIT",
+        ):
+            self.assertTrue(self.blocked(command), command)
+        for command in (
+            "sudo -n ls",
+            "env -",
+            "env -S",
+            "sudo -u",
+            "trap",
+            "time -p ls",
+        ):
+            self.assertFalse(self.blocked(command), command)
+
+    def test_harmless_commands_on_listed_files_are_allowed(self) -> None:
+        folder = self.repo / "cd"
+        folder.mkdir()
+        (folder / "dev.env").write_text("A=1\n")
+        self.list.write_text("deploy/config/api.dev.env\ncd/dev.env\n")
+        git(self.repo, "add", "cd")
+        self.commit_list()
+        for command in (
+            "cat deploy/config/api.dev.env | grep -C 2 LOG",
+            "cat deploy/config/api.dev.env | grep cd",
+            "cat cd/dev.env",
+            "sudo -u me cat cd/dev.env",
+            "env A=1 cat cd/dev.env",
+            "env -i cat cd/dev.env",
+            "stdbuf -i0 cat cd/dev.env",
+        ):
+            self.assertFalse(self.blocked(command), command)
 
     def test_an_unclear_path_never_switches_the_guard_off(self) -> None:
         self.commit_list()

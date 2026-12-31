@@ -2,6 +2,18 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.22.1] - 2026-12-31
+
+### Fixed
+- The guard and the secret scan read text as UTF-8 on every system. Before, a command with a character such as a curly quote could go unchecked on Windows, and a changed file in another encoding stopped the secret scan.
+- The guard sees the command behind more options of `sudo` and `env`. Before, `sudo --chdir /srv cat .env` could read the file.
+- The secret scan finds a secret after an unusual line break, and an `.env` file in a folder with a name such as `café`.
+- Env files in the list: `sudo -D`, `sudo -i`, `env -C` and `builtin cd` count as a change of directory, so a relative path isn't allowed there. Harmless commands such as `cat deploy/config/api.dev.env | grep -C 2 LOG` are no longer refused.
+- `install_hooks.py` stops at a read-only config file, instead of replacing it.
+
+### Changed
+- `sandhata-code-review` 0.4.4: the secret scan reads files in any encoding.
+
 ## [0.22.0] - 2026-12-31
 
 ### Added

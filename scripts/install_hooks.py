@@ -94,6 +94,10 @@ def merge(existing: dict, template: dict, style: str) -> dict:
 def _load(path: Path) -> dict:
     if not path.exists():
         return {}
+    if not os.access(path, os.W_OK):
+        raise InstallError(
+            "it's read-only; make it writable first if you want this change"
+        )
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:

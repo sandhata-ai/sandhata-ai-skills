@@ -59,7 +59,7 @@ SECRET_FILE = re.compile(
 SECRET_FILE_OK = re.compile(r"\.(example|sample|template|dist)$|\.pub$")
 # Env files that a repository keeps on purpose (check_pr_hygiene.py has the same list).
 ALLOW_LIST = ".sandhata/allowed-env-files"
-MOVES = re.compile(r"\b(cd|pushd|popd|chdir)\b|\benv\b.*\s-\w*C")
+MOVES = {"cd", "pushd", "popd", "chdir"}
 ENV_FILE = re.compile(r"(^|/)(\.env(\.[^/]*)?|[^/]*\.env)$")
 SHELL_TOOLS = {"bash", "shell", "run_shell_command", "terminal", "powershell", "exec"}
 READ_TOOLS = {"read", "view", "read_file", "readfile", "open_file", "cat", "grep"}
@@ -120,7 +120,8 @@ AGENT_DOC = re.compile(
 
 
 def load_payload() -> dict:
-    raw = sys.stdin.read()
+    # Tools send UTF-8, whatever the system's own encoding is (on Windows, often another one).
+    raw = sys.stdin.buffer.read().decode("utf-8-sig", errors="replace")
     try:
         data = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
@@ -380,43 +381,104 @@ def _clean(text: str, i: int = 0, nested: bool = False) -> tuple[str, int, list[
 
 
 # Wrappers that run the command after them, and those of their options that take a value.
+# Programs that run another one, with their options that take a value.
 WRAPPERS = {
     "command": (),
-    "env": ("-u", "-C", "--unset", "--chdir"),
+    "env": ("-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"),
     "exec": ("-a",),
     "gtimeout": ("-k", "-s", "--kill-after", "--signal"),
-    "nice": ("-n",),
+    "nice": ("-n", "--adjustment"),
     "nohup": (),
-    "stdbuf": ("-i", "-o", "-e"),
-    "sudo": ("-u", "-g", "-h", "-p", "-C", "-D", "--user", "--group"),
-    "time": (),
+    "stdbuf": ("-i", "-o", "-e", "--input", "--output", "--error"),
+    "sudo": (
+        *("-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"),
+        *("--user", "--group", "--host", "--prompt", "--close-from", "--chdir"),
+        *("--chroot", "--command-timeout", "--other-user", "--role", "--type"),
+    ),
+    "time": ("-f", "-o", "--format", "--output"),
     "timeout": ("-k", "-s", "--kill-after", "--signal"),
+}
+# Their options that run it in another directory; `sudo -i` starts in the home folder.
+MOVE_OPTIONS = {
+    "env": {"-C", "--chdir"},
+    "sudo": {"-D", "-R", "-i", "--chdir", "--chroot", "--login"},
 }
 KEYWORDS = ("$", "!", "{", "if", "then", "elif", "else", "while", "until", "do")
 
 
+def _options(first: str, toks: list[str]) -> tuple[list[str], bool]:
+    """What follows the options of a wrapper, and whether one of them changes the directory."""
+    moved = False
+    while toks and toks[0].startswith("-"):
+        opt, toks = toks[0], toks[1:]
+        if opt == "--":
+            break
+        name, has_value, value = opt.partition("=")
+        names = [name]
+        if not opt.startswith(
+            "--"
+        ):  # a group such as -iu, the last one maybe with its value
+            names, value = [f"-{c}" for c in opt[1:]], ""
+            for i, short in enumerate(names):
+                if short in WRAPPERS[first]:
+                    names, value = names[: i + 1], opt[i + 2 :]
+                    break
+            has_value = value
+        moved = moved or bool(MOVE_OPTIONS.get(first, set()) & set(names))
+        if names and names[-1] in WRAPPERS[first] and not has_value and toks:
+            value, toks = toks[0], toks[1:]
+        if first == "env" and names and names[-1] in ("-S", "--split-string"):
+            try:
+                toks = shlex.split(value) + toks
+            except ValueError:
+                toks = value.split() + toks
+    return toks, moved
+
+
 def _unwrap(toks: list[str]) -> list[str]:
     """Drop env assignments, shell keywords and wrappers such as `sudo -u x` or `timeout 60`."""
+    return _unwrapped(toks)[0]
+
+
+def _unwrapped(toks: list[str]) -> tuple[list[str], bool]:
+    """The command itself, and whether a wrapper runs it in another directory."""
+    moved = False
     while toks:
         first = os.path.basename(toks[0])
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]) or first in KEYWORDS:
             toks = toks[1:]
         elif first in WRAPPERS:
-            toks = toks[1:]
-            while toks and toks[0].startswith("-"):
-                toks = toks[2 if toks[0] in WRAPPERS[first] else 1 :]
+            toks, moves = _options(first, toks[1:])
+            moved = moved or moves
             if first.endswith("timeout"):
                 toks = toks[1:]
         else:
             break
-    return toks
+    return toks, moved
+
+
+def _changes_dir(cmd: str, depth: int = 0) -> bool:
+    """Whether any part of the command runs in another directory."""
+    if depth > 3:
+        return True
+    for raw, _op, _in, _shell in _parse(cmd, unwrap=False):
+        toks, moved = _unwrapped(raw)
+        prog = os.path.basename(toks[0]) if toks else ""
+        # Any word, for forms such as `builtin cd` or `coproc cd`. `grep cd` only reads.
+        if moved or (prog not in READERS and MOVES & set(toks)):
+            return True
+        if _changes_dir(_inner_script(prog, toks[1:]), depth + 1):
+            return True
+    return False
 
 
 def _segments(cmd: str) -> list[tuple[list[str], str, list[str]]]:
     return [(toks, op, stdin) for toks, op, stdin, _shell in _parse(cmd)]
 
 
-def _parse(cmd: str) -> list[tuple[list[str], str, list[str], tuple[int, ...]]]:
+def _parse(
+    cmd: str, unwrap: bool = True
+) -> list[tuple[list[str], str, list[str], tuple[int, ...]]]:
     """Split a shell line into simple commands, quote-aware.
 
     Returns (tokens, operator after it, files read on stdin via `<`, subshell) for each. Quoted
@@ -473,11 +535,13 @@ def _parse(cmd: str) -> list[tuple[list[str], str, list[str], tuple[int, ...]]]:
         segs.append((cur, "", stdin, shell))
     cleaned = []
     for toks, op, ins, where in segs:
-        toks = _unwrap(toks)
+        toks = _unwrap(toks) if unwrap else toks
         if toks or ins:
             cleaned.append((toks or [""], op, ins, where))
     for n, script in enumerate(scripts, 1):  # each runs in a subshell of its own
-        cleaned += [(t, op, ins, (-n, *sub)) for t, op, ins, sub in _parse(script)]
+        cleaned += [
+            (t, op, ins, (-n, *sub)) for t, op, ins, sub in _parse(script, unwrap)
+        ]
     return cleaned
 
 
@@ -588,9 +652,11 @@ PATTERN_FIRST = {"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk"}
 
 
 def _inner_script(prog: str, args: list[str]) -> str:
-    """The script in `bash -c "…"` (also `-lc`, `-ec`, …) or `eval …`."""
+    """The script in `bash -c "…"` (also `-lc`, `-ec`, …), `eval …` or `trap "…" EXIT`."""
     if prog == "eval":
         return " ".join(args)
+    if prog == "trap":
+        return args[0] if args else ""
     if prog in SHELLS:
         for i, arg in enumerate(args[:-1]):
             if re.match(r"^-[A-Za-z]*c$", arg):
@@ -620,7 +686,7 @@ def check_command(
 ) -> str | None:
     """Return a reason to block the command, or None."""
     # The checks don't follow a change of directory, so a relative path can be anywhere then.
-    here = None if MOVES.search(cmd) else start
+    here = None if _changes_dir(cmd) else start
     segs = _segments(cmd)
     for i, (toks, op, stdin) in enumerate(segs):
         for path in stdin:
@@ -710,7 +776,8 @@ def _git(root: Path, *args: str) -> str | None:
         out = subprocess.run(
             ["git", "-C", str(root), *args],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=GIT_TIMEOUT,
         )
     except (OSError, subprocess.SubprocessError):
@@ -731,7 +798,8 @@ def _scan(root: Path, mode: list[str]) -> str | None:
             [sys.executable, str(HYGIENE), *mode],
             cwd=root,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=SCAN_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
@@ -1362,6 +1430,19 @@ def _project_runs(command: str, p: dict) -> bool:
     return False
 
 
+def run_hook(command: str, tool: str, personal: bool) -> int:
+    payload = load_payload()
+    if tool == "claude" and _is_copilot(payload):
+        return 0  # Copilot has its own config, .github/hooks/sandhata.json
+    if personal:
+        # The guard always runs: the project's may be older, or not loaded in this session.
+        if command != "guard" and _project_runs(command, payload):
+            return 0
+        payload["personal"] = True
+    handlers = {"context": context, "guard": guard, "format": fmt, "usage": usage}
+    return handlers[command](payload, tool)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
@@ -1393,17 +1474,9 @@ def main(argv: list[str] | None = None) -> int:
         return usage_report(a.days)
     if not a.tool:
         ap.error("--tool is required")
-    payload = load_payload()
-    if a.tool == "claude" and _is_copilot(payload):
-        return 0  # Copilot has its own config, .github/hooks/sandhata.json
-    if a.user:
-        # The guard always runs: the project's may be older, or not loaded in this session.
-        if a.command != "guard" and _project_runs(a.command, payload):
-            return 0
-        payload["personal"] = True
-    handlers = {"context": context, "guard": guard, "format": fmt, "usage": usage}
+    sys.stdout.reconfigure(encoding="utf-8")
     try:
-        return handlers[a.command](payload, a.tool)
+        return run_hook(a.command, a.tool, a.user)
     except Exception as exc:
         if (a.command, a.tool) != ("guard", "claude"):
             raise
