@@ -164,6 +164,30 @@ class HygieneTests(unittest.TestCase):
         code, findings = self.repo.hygiene("--base", "main")
         self.assertEqual((code, findings), (0, []))
 
+    def test_a_file_in_another_encoding_is_scanned(self) -> None:
+        text = f"name = 'café'\nkey = '{STRIPE}'\n"
+        (self.repo.path / "latin.py").write_bytes(text.encode("latin-1"))
+        run(["git", "add", "latin.py"], self.repo.path)
+        code, findings = self.repo.hygiene("--staged")
+        self.assertEqual((code, [f["line"] for f in findings]), (1, [2]))
+
+    def test_an_unusual_line_break_does_not_hide_a_secret(self) -> None:
+        for char in ("\f", "\r", "\x85", "\u2028"):
+            text = f"x = 1{char}key = '{STRIPE}'\n"
+            (self.repo.path / "app.py").write_bytes(text.encode())
+            run(["git", "add", "app.py"], self.repo.path)
+            code, findings = self.repo.hygiene("--staged")
+            self.assertEqual((code, len(findings)), (1, 1), repr(char))
+
+    def test_special_characters_in_a_path(self) -> None:
+        self.repo.write("caf\u00e9/.env", "A=1\n")
+        self.repo.write('caf\u00e9/a "b".py', f"key = '{STRIPE}'\n")
+        run(["git", "add", "-A"], self.repo.path)
+        found = {"caf\u00e9/.env", 'caf\u00e9/a "b".py'}
+        for mode in ("--staged", "--all"):
+            _, findings = self.repo.hygiene(mode)
+            self.assertEqual({f["path"] for f in findings}, found, mode)
+
     def test_staged_mode(self) -> None:
         self.repo.write(".env.local", "A=1\n")
         run(["git", "add", ".env.local"], self.repo.path)
