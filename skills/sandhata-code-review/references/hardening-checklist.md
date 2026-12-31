@@ -41,7 +41,7 @@ The full rules, fixes and templates are in `sandhata-access-control`.
 
 ## 6. Logging and personal data
 - [MAJOR] `print()` or `console.log` in service code instead of the structured logger.
-- [BLOCKER] Caller speech, transcripts, chat text, phone numbers, names, emails, IDs or policy numbers logged at INFO or above, unmasked. Use the shared redaction helper.
+- [BLOCKER] Caller speech, transcripts, chat text, phone numbers, names, emails, policy numbers or other personal identifiers (such as a passport or national insurance number) logged at INFO or above, unmasked. Use the shared redaction helper. An internal record ID, such as an order, tenant or request ID, isn't personal: don't flag it.
 - [MAJOR] Log lines on a request or call path without the request or call ID.
 - [BLOCKER] Card data spoken, typed, stored or logged. Payments go by link only.
 
