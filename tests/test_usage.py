@@ -180,6 +180,59 @@ class CountingTests(UsageCase):
         self.write(old, answer("f1", tokens(5), at=12), agent="fork")
         self.assertIn("5 new", self.stop() or "")
 
+    def test_the_complete_copy_of_a_message_counts(self) -> None:
+        self.write(prompt("p1"), answer("m0", tokens(1)))
+        self.write(answer("a1", tokens(10, 0, 3)), agent="a-fork-of-b")
+        self.write(answer("a1", tokens(10, 0, 250)), agent="b")
+        self.write(answer("a1", tokens(10, 0, 3)), agent="c-fork-of-b")
+        self.stop()
+        self.assertEqual(self.log()[0]["models"][SONNET]["written"], 250)
+        self.assertEqual(self.log()[0]["agents"], 1)
+
+    def test_an_odd_row_does_not_stop_the_counting(self) -> None:
+        self.write(prompt("p1"), answer("m1", tokens(100)))
+        for odd in ("text", ["list"], 7, None):
+            at = {"timestamp": "2026-12-31T10:00:02.000Z"}
+            call = {"type": "model_call", "sent": odd, "came": odd}
+            parts = {"type": "tool_use", "name": "Skill", "input": odd}
+            self.write(
+                {**at, "type": "assistant", "message": odd},
+                {**at, "type": "assistant", "message": {"id": "x", "usage": odd}},
+                answer("n", {"input_tokens": odd, "cache_creation": odd}),
+                answer("o", {"cache_creation": {"ephemeral_1h_input_tokens": odd}}),
+                {**at, "type": "user", "message": {"content": odd}},
+                {**at, "type": "user", "message": {"content": [odd, parts]}},
+                {**at, "type": "user", "invokedSkill": odd},
+                {**at, "type": "attachment", "attachment": odd},
+                {**at, "type": "attachment", "attachment": call},
+            )
+        self.assertIn("100 new", self.stop() or "")
+        self.write(answer("m2", tokens(7), at=3))
+        self.assertIn("7 new", self.stop() or "")
+
+    def test_overlapping_compactions_of_one_agent_keep_their_model(self) -> None:
+        self.write(prompt("p1"))
+        one, two = compaction("a", tokens(1)), compaction("b", tokens(2))
+        rows = [one[0], two[0], one[1], two[1]]
+        self.write(*rows, file="model-calls/calls.jsonl.record")
+        self.stop()
+        models = self.log()[0]["models"]
+        self.assertEqual({m: t["new"] for m, t in models.items()}, {SONNET: 3})
+        self.assertIsNotNone(models[SONNET]["usd"])
+
+    def test_two_compactions_at_once_keep_their_models(self) -> None:
+        self.write(prompt("p1"))
+        pairs = [
+            [{**row, "agentId": agent} for row in compaction(agent, tokens(n), model)]
+            for agent, n, model in (("a", 1, SONNET), ("b", 2, "claude-haiku-5-5"))
+        ]
+        rows = [pairs[0][0], pairs[1][0], pairs[0][1], pairs[1][1]]
+        self.write(*rows, file="model-calls/calls.jsonl.record")
+        self.stop()
+        models = self.log()[0]["models"]
+        self.assertEqual({m: t["new"] for m, t in models.items()}[SONNET], 1)
+        self.assertEqual(models["claude-haiku-5-5"]["new"], 2)
+
     def test_compaction_counts_but_is_no_subagent(self) -> None:
         self.write(prompt("p1"), answer("m1", tokens(100)))
         sent, came = compaction("r1", tokens(50))
@@ -267,6 +320,15 @@ class PrivacyTests(UsageCase):
         self.stop()
         self.assertEqual(self.log()[0]["skills"], ["sandhata-go"])
         self.assertNotIn(SECRET, (self.out / "usage.jsonl").read_text())
+
+    def test_a_copied_skill_is_not_logged_again(self) -> None:
+        typed = {**prompt("p1"), "invokedSkill": {"name": "typed"}}
+        chosen = answer("m1", tokens(1), part=skill("chosen"))
+        self.write(typed, chosen)
+        self.stop()
+        self.write(typed, chosen, answer("f1", tokens(5), at=9), agent="fork")
+        self.stop()
+        self.assertEqual([r["skills"] for r in self.log()], [["chosen", "typed"], []])
 
     def test_the_log_has_skills_but_nothing_that_was_said(self) -> None:
         part = skill("sandhata-skills:sandhata-python")
@@ -419,7 +481,8 @@ class CommandTests(UsageCase):
         self.assertFalse((self.repo / ".git" / "sandhata").exists())
 
     def test_a_failure_never_holds_up_the_turn(self) -> None:
-        self.write(prompt("p1"), answer("m1", {"input_tokens": "many"}))
+        self.write(prompt("p1"), answer("m1", tokens(1)))
+        (self.repo / ".git" / "sandhata").write_text("a file, not a folder")
         done = self.run_hook("usage", "--tool", "claude", payload=self.payload())
         self.assertEqual((done.returncode, done.stdout), (0, ""))
         self.assertIn("no token count for this turn", done.stderr)
@@ -455,15 +518,17 @@ class CommandTests(UsageCase):
         )
         self.assertEqual(done.returncode, 0)
 
-    def test_report_outside_a_repository(self) -> None:
-        done = subprocess.run(
-            [sys.executable, str(HOOK), "usage-report"],
-            capture_output=True,
-            text=True,
-            cwd=self.dir,
+    def test_outside_a_repository_the_log_is_in_the_home_folder(self) -> None:
+        self.write(prompt("p1"), answer("m1", tokens(100)))
+        home = self.dir / "home"
+        shutil.rmtree(self.repo / ".git")
+        done = self.run_hook(
+            "usage", "--tool", "claude", payload=self.payload(), HOME=str(home)
         )
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("not a git repository", done.stderr)
+        self.assertIn("100 new", done.stdout)
+        self.assertTrue((home / ".sandhata" / "local" / "usage.jsonl").is_file())
+        report = self.run_hook("usage-report", HOME=str(home))
+        self.assertIn("1 operations", report.stdout)
 
 
 class SpeedTests(UsageCase):

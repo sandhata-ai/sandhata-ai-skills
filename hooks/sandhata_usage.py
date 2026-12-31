@@ -75,7 +75,7 @@ def _price(model: str, usage: dict) -> float | None:
     if speed == "fast" and model not in FAST:
         return None
     writes = usage.get("cache_creation_input_tokens") or 0
-    long_writes = (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens")
+    long_writes = _dict(usage.get("cache_creation")).get("ephemeral_1h_input_tokens")
     long_writes = min(long_writes or 0, writes)
     fresh = usage.get("input_tokens") or 0
     cached = usage.get("cache_read_input_tokens") or 0
@@ -136,50 +136,69 @@ def _start(rows: list[dict], prompt: str | None) -> str | None:
     return max(starts.values(), default=None)
 
 
+def _dict(value: object) -> dict:
+    """The transcript's format isn't documented, so a field can have any shape."""
+    return value if isinstance(value, dict) else {}
+
+
+def _usage(value: object) -> dict:
+    """The usage of a request, without token counts that aren't numbers."""
+
+    def counts(part: dict) -> dict:
+        return {
+            k: v for k, v in part.items() if not k.endswith("_tokens") or type(v) is int
+        }
+
+    usage = counts(_dict(value))
+    if "cache_creation" in usage:
+        usage["cache_creation"] = counts(_dict(usage["cache_creation"]))
+    return usage
+
+
 def _skill(row: dict) -> str | None:
     """The skill that this row loads, whether the user typed it or the model chose it."""
-    name = (row.get("invokedSkill") or {}).get("name")
-    for part in (row.get("message") or {}).get("content") or []:
-        if (
-            isinstance(part, dict)
-            and part.get("type") == "tool_use"
-            and part.get("name") == "Skill"
-        ):
-            name = (part.get("input") or {}).get("skill")
+    name = _dict(row.get("invokedSkill")).get("name")
+    content = _dict(row.get("message")).get("content")
+    for part in content if isinstance(content, list) else []:
+        part = _dict(part)
+        if part.get("type") == "tool_use" and part.get("name") == "Skill":
+            name = _dict(part.get("input")).get("skill")
     return name.split(":")[-1][:64] if isinstance(name, str) else None
 
 
 def _requests(rows: list[dict], state: dict) -> Iterator[tuple[str, str, dict, str]]:
     """ID, model, usage and time of each request to a model."""
+    senders = state.setdefault("senders", {})
     for row in rows:
         at = str(row.get("timestamp") or "")
-        message = row.get("message") or {}
-        call = row.get("attachment") or {}
+        message = _dict(row.get("message"))
+        call = _dict(row.get("attachment"))
         if row.get("type") == "assistant" and message.get("id"):
-            if isinstance(message.get("usage"), dict):
+            if usage := _usage(message.get("usage")):
                 model = str(message.get("model") or "unknown")
-                yield message["id"], model, message["usage"], at
+                yield str(message["id"]), model, usage, at
         elif call.get("type") == "model_call":
             # Compaction: one row for what was sent, with the model, and one for what came back.
-            if "sent" in call:
-                state["call_model"] = str(call["sent"].get("model") or "unknown")
-            usage = (call.get("came") or {}).get("usage")
-            if usage:
-                key = str(call["came"].get("requestId") or row.get("uuid"))
-                yield key, state.get("call_model", "unknown"), usage, at
+            agent = str(row.get("agentId"))
+            if sent := _dict(call.get("sent")):
+                senders[agent] = str(sent.get("model") or "unknown")
+            came = _dict(call.get("came"))
+            if usage := _usage(came.get("usage")):
+                key = str(came.get("requestId") or row.get("uuid"))
+                yield key, senders.get(agent, "unknown"), usage, at
 
 
 def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
     """Add up what is new in the transcripts, and move the state forward."""
-    models: dict[str, Counter] = {}
-    cost: dict[str, float | None] = {}
-    skills: set[str] = set()
-    agents = 0
     first = not state
     since: str | None = ""
     places = state.setdefault("places", {})
+    until = state.get("until", "")  # the time of the last row that we have seen
     # Of the whole session: a forked subagent's file starts with a copy of older messages.
     ids = dict.fromkeys(state.get("ids") or [])
+    found: dict[str, tuple[str, dict]] = {}
+    skills: set[str] = set()
+    working: set[str] = set()
     for number, (name, path) in enumerate(files.items()):
         try:
             rows, places[name] = _rows(path, places.get(name))
@@ -188,38 +207,45 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
         if first and number == 0:
             since = _start(rows, prompt)
         for row in rows:
-            found = _skill(row)
-            if found and since is not None and str(row.get("timestamp")) >= since:
-                skills.add(found)
-        used = False
+            at = str(row.get("timestamp") or "")
+            skill = _skill(row)
+            # A copy of an older row keeps its time.
+            if skill and since is not None and at >= since and at > until:
+                skills.add(skill)
+            state["until"] = max(state.get("until", ""), at)
         # A message has a line for each of its parts, all with the usage of the whole message.
-        for key, raw, usage, at in _requests(rows, state):
+        for key, model, usage, at in _requests(rows, state):
+            # "<synthetic>" is a message by the tool itself, such as an error.
+            if since is None or at < since or model == "<synthetic>":
+                ids[key] = None
             if key in ids:
                 continue
-            ids[key] = None
-            # "<synthetic>" is a message by the tool itself, such as an error.
-            if since is None or at < since or raw == "<synthetic>":
-                continue
-            used = True
-            model = _model(raw)
-            tokens = models.setdefault(model, Counter())
-            tokens["new"] += (usage.get("input_tokens") or 0) + (
-                usage.get("cache_creation_input_tokens") or 0
-            )
-            tokens["cached"] += usage.get("cache_read_input_tokens") or 0
-            tokens["written"] += usage.get("output_tokens") or 0
-            price = _price(model, usage)
-            before = cost.get(model, 0.0)
-            cost[model] = None if price is None or before is None else before + price
-        agents += used and path.name.startswith("agent-")
-    state["ids"] = list(ids)
+            if key not in found and path.name.startswith("agent-"):
+                working.add(name)
+            # A copy can be from before the answer was complete.
+            best = found.get(key, ("", {}))[1].get("output_tokens") or 0
+            if key not in found or (usage.get("output_tokens") or 0) > best:
+                found[key] = (_model(model), usage)
+    models: dict[str, Counter] = {}
+    cost: dict[str, float | None] = {}
+    for model, usage in found.values():
+        tokens = models.setdefault(model, Counter())
+        tokens["new"] += (usage.get("input_tokens") or 0) + (
+            usage.get("cache_creation_input_tokens") or 0
+        )
+        tokens["cached"] += usage.get("cache_read_input_tokens") or 0
+        tokens["written"] += usage.get("output_tokens") or 0
+        price = _price(model, usage)
+        before = cost.get(model, 0.0)
+        cost[model] = None if price is None or before is None else before + price
+    state["ids"] = [*ids, *found]
     return {
         "models": {
             name: {**{k: tokens[k] for k in KINDS}, "usd": _rounded(cost[name])}
             for name, tokens in models.items()
         },
         "skills": sorted(skills),
-        "agents": agents,
+        "agents": len(working),
     }
 
 

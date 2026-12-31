@@ -13,7 +13,7 @@ description: >-
   git history.
 metadata:
   owner: ai-practice
-  version: 0.3.0
+  version: 0.3.1
   status: draft
   model-tier: adaptive
   adoption: mandatory
@@ -61,7 +61,7 @@ Start a **subagent** whose job is only to review. It must not be the agent that 
 - the commands it can run (tests, coverage, the hygiene scan)
 - for a fallback: why no advanced model is available
 - **"Review this diff with the `sandhata-code-review` skill, adversarially. Report findings back to me as `path:line [SEVERITY] title / scenario / fix`. Don't post to GitHub and don't edit files."**
-- if the repo has the Sandhata hooks (`.sandhata/hooks/sandhata_hooks.py`): **"When no BLOCKER or MAJOR is left, record your approval with `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`."**
+- if the repo or your home folder has the Sandhata hooks (`.sandhata/hooks/sandhata_hooks.py`; put `~/` in front of the path below if it's only in the home folder): **"When no BLOCKER or MAJOR is left, record your approval with `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`."**
 
 **Don't change the files while the review is running:** the approval would cover content the reviewer hasn't seen.
 

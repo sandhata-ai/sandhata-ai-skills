@@ -77,13 +77,13 @@ python3 .sandhata/hooks/sandhata_hooks.py usage-report --days 30
 An operation that costs far more than others of its kind is worth a look: a long session, a change that is too large, or an advanced model for routine work. See [token budgets](model-policy.md#token-budgets-recommendations-not-hard-limits).
 
 - **Turning it off:** set `SANDHATA_USAGE=off` in the environment the tool starts in.
-- **What is missing:** the calls and fees behind web search and web fetch aren't in the transcript. After the last line of a session, for example when you interrupt a turn and then close it or use `/clear`, nothing is counted any more. `/usage` in Claude Code shows the session's full figures.
+- **What is missing:** the calls and fees behind web search and web fetch aren't in the transcript. After the last line of a session, for example when you interrupt a turn and then close it or use `/clear`, nothing is counted any more. `/usage` in Claude Code shows the session's full figures. Run it before `/clear`, which starts them again.
 - **Limits:** Anthropic doesn't document the transcript's format. If it changes, the line disappears, and the turn goes on as normal. The turn in which you install the hook is counted from its start, and older turns aren't counted.
 - **Other tools:** the hooks of Codex, Cursor and Copilot don't document token figures at the end of a turn, so this is for Claude Code only. For a whole team, use the admin console or Claude Code's OpenTelemetry metrics.
 
 ## Install
 
-You need Python 3.9 or later on the PATH (the hooks call `python3`, or `python` in PowerShell). Hooks are installed **per repository** and committed, so the whole team and cloud agents get them:
+You need Python 3.9 or later on the PATH (the hooks call `python3`, or `python` in PowerShell). Hooks are normally installed **per repository** and committed, so the whole team and cloud agents get them. You can also turn them on [for yourself, everywhere](#for-yourself-in-every-session-claude-code).
 
 ```bash
 # Skills, agents and hooks for every tool:
@@ -100,6 +100,29 @@ The installer:
 4. Changes nothing if an existing config file isn't valid JSON. Use `--dry-run` to preview.
 
 Commit `.sandhata/hooks/` and the config files. The first agent push of that commit needs a review too.
+
+### For yourself, in every session (Claude Code)
+
+To have the hooks on by default wherever you work, also in repositories that don't have them:
+
+```bash
+python3 ~/sandhata-ai-skills/scripts/install_hooks.py --user
+```
+
+It copies the scripts to `~/.sandhata/hooks/` and merges the hooks into `~/.claude/settings.json`. New sessions use them. Run it again to upgrade.
+
+- **In a repository with its own Sandhata hooks,** your personal ones stand back, so you see nothing twice. If that copy is older and lacks one, such as the token line, yours fills in. Only the guard always runs: the repository's own may be older, or not loaded. Both guards use the same approvals.
+- **The review gate applies everywhere too:** an agent can't push from any repository until a reviewer has approved. Pushes from your own terminal aren't checked.
+- **Formatting** with ruff happens only where the project configures ruff.
+- **Outside a repository,** the token log is in `~/.sandhata/local/`.
+- **Commands:** where the repository has no copy of the script, use the one in your home folder:
+  - Token report: `python3 ~/.sandhata/hooks/sandhata_hooks.py usage-report --days 30`
+  - Approval by a reviewer: `python3 ~/.sandhata/hooks/sandhata_hooks.py approve <files>`
+  - For unattended reviews, allow that command, and also the full path that the block message shows: `Bash(python3 ~/.sandhata/hooks/sandhata_hooks.py approve:*)` and `Bash(python3 /Users/you/.sandhata/hooks/sandhata_hooks.py approve:*)`.
+- **Windows:** the command needs a POSIX shell, such as Git Bash. We haven't tested it there.
+- **Taking them out:** the same command with `--remove`. The logs stay.
+
+This is for you alone. Colleagues and cloud agents get the hooks only from a repository that has them committed.
 
 ## How each tool runs them
 

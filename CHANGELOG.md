@@ -2,6 +2,20 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.21.0] - 2026-12-31
+
+### Added
+- `install_hooks.py --user` turns the hooks on for one person in every Claude Code session, and `--user --remove` turns them off again. In a repository with its own hooks, the personal ones stand back, so nothing shows twice; only the guard always runs. See [the docs](docs/hooks.md#for-yourself-in-every-session-claude-code).
+- Outside a repository, the token log goes to `~/.sandhata/local/`.
+
+### Fixed
+- The token log no longer lists a skill again for a later turn, when a forked subagent copies the message that loaded it. A line of an unexpected shape in the transcript is skipped, and no longer stops the counting for that session.
+- Compactions that overlap keep their own model and price.
+- `install_hooks.py` replaces a config file in one step, so a failed write no longer leaves it empty.
+
+### Changed
+- `sandhata-code-review` 0.4.2, `sandhata-review-before-push` 0.3.1 and the reviewer agents: the reviewer also finds the approval script in the home folder.
+
 ## [0.20.0] - 2026-12-31
 
 ### Added
