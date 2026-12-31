@@ -2,6 +2,15 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.22.3] - 2026-12-31
+
+### Fixed
+- The secret scan keeps its limit of 10 seconds for binary and other hidden files also inside one large file. Before, a 20 MB file made of line breaks took 25 seconds.
+- Its warning says that a file was not fully scanned, and names both limits. Before, it said "too large" also when the time ran out.
+
+### Changed
+- `sandhata-code-review` 0.4.6: the secret scan as above.
+
 ## [0.22.2] - 2026-12-31
 
 ### Fixed

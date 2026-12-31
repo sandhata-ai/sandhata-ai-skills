@@ -199,7 +199,10 @@ class HygieneTests(unittest.TestCase):
         done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
         paths = sorted(f["path"] for f in json.loads(done.stdout))
         self.assertEqual(paths, ["*.lock", "a[1].lock", "z.py"])
-        self.assertIn("too large to scan for secrets: big.bin", done.stderr)
+        self.assertIn(
+            "not fully scanned for secrets (over the limit of 20 MB or 10 seconds): big.bin",
+            done.stderr,
+        )
 
     def git_calls(self) -> int:
         """Scan the staged files, find the key in z.py, and count the git processes."""
@@ -227,19 +230,36 @@ class HygieneTests(unittest.TestCase):
         run(["git", "add", "-A"], self.repo.path)
         self.assertEqual(self.git_calls(), few + 1)  # a second batch of 200
 
+    def scan_with_clock(self, step: float) -> subprocess.CompletedProcess[str]:
+        """Scan the staged files with a clock that moves on by `step` at each look."""
+        code = "import itertools, runpy, sys, time; "
+        code += f"t = itertools.count(0, {step}); time.monotonic = lambda: next(t); "
+        code += "sys.argv = sys.argv[1:]; "
+        code += "runpy.run_path(sys.argv[0], run_name='__main__')"
+        return run(
+            [sys.executable, "-c", code, str(HYGIENE), "--staged"], self.repo.path
+        )
+
     def test_hidden_files_have_a_time_limit(self) -> None:
         self.repo.write("z.py", f"key = '{STRIPE}'\n")
         (self.repo.path / "a.png").write_bytes(b"\0\n")
         run(["git", "add", "-A"], self.repo.path)
-        code = "import runpy, sys, time; t = iter(range(0, 9**9, 99)); "
-        code += "time.monotonic = lambda: next(t); sys.argv = sys.argv[1:]; "
-        code += "runpy.run_path(sys.argv[0], run_name='__main__')"
-        done = run(
-            [sys.executable, "-c", code, str(HYGIENE), "--staged"], self.repo.path
-        )
+        done = self.scan_with_clock(99)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("z.py:1", done.stdout)
-        self.assertIn("too large to scan for secrets: a.png", done.stderr)
+        self.assertIn("seconds): a.png\n", done.stderr)
+
+    def test_the_time_limit_applies_inside_a_file(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.repo.write("z.py", key.decode())
+        (self.repo.path / "a.png").write_bytes(b"\0\n" + key)
+        (self.repo.path / "b.png").write_bytes(b"\0\n" * 50 + key)
+        (self.repo.path / "c.png").write_bytes(b"\0\n" * 90)
+        run(["git", "add", "-A"], self.repo.path)
+        done = self.scan_with_clock(0.5)
+        found = [line.split(" ")[0] for line in done.stdout.splitlines()]
+        self.assertEqual(found, ["z.py:1", "a.png:2"])
+        self.assertIn("seconds): b.png, c.png\n", done.stderr)
 
     def test_a_scan_from_a_subfolder_covers_everything(self) -> None:
         self.repo.write(".gitattributes", "*.lock -diff\n")
