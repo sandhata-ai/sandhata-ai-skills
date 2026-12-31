@@ -3,12 +3,12 @@ name: sandhata-api-design
 description: >-
   Sandhata's standard for HTTP APIs and webhooks: contracts that clients can
   rely on, and calls that are safe to repeat. Use when working on, or answering
-  any question about, an endpoint, REST API or OpenAPI file: adding or changing
-  one, its fields, status codes, errors, paging, filters, limits or
-  versions; whether a change breaks clients or a mobile app, or how to retire an
+  any question about, an endpoint, REST API, OpenAPI or Swagger file: adding or
+  changing one, its fields, status codes, errors, paging, filters, limits or
+  versions; whether a change breaks clients or an app, or how to retire an
   endpoint; when something happened twice (a double charge, a duplicate order)
   or a retry must be safe; sending webhooks to customers, or receiving them from
-  a provider like Stripe: signatures, retries, missed, repeated or late
+  a provider like Stripe: signatures, retries, missed or repeated
   events; or calling another company's API: timeouts, retries, rate limits. Load
   it before reading the code or answering, also for a small change or a quick
   question, and load the skill for the language as well. Not for who may call
@@ -19,7 +19,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.2.0
   status: draft
   model-tier: advanced
   adoption: optional
@@ -47,7 +47,7 @@ Build and test against local servers and a provider's test mode. **Don't call a 
 
 **The contract**
 
-1. **The contract is a file in the repo.** OpenAPI, generated from the code or written first, committed, and compared with the main branch in CI. A reviewer sees the contract change as a diff.
+1. **Every repo that serves an HTTP API keeps its contract as a file:** `openapi.json` (OpenAPI 3.1, formerly Swagger), generated from the code, committed, and compared with the main branch in CI. A reviewer sees the contract change as a diff. No file yet? Use `references/openapi-setup.md`: as part of a new service, or as a task of its own in an existing one.
 2. **Only add.** A new optional input or a new output field is safe. Removing, renaming, retyping, tightening or making something required breaks clients, and so does changing what a value means (`references/changing-an-api.md`).
 3. **Lists have a limit from the first day,** a cursor, and an object around them. A list without one works until the largest customer opens it.
 4. **One error shape:** `application/problem+json`, with a stable `type` for programs, a text for people and a request ID. No exception text, and no `200` with an error inside.
@@ -93,9 +93,10 @@ Copy these into the repository, and change the lines marked `ADAPT`. They were r
 | `assets/postgres/api.sql` | a migration | The tables for these, with tenant policies |
 | `assets/python/tests/test_api_parts.py` | `tests/` | Tests for all of them, on a real Postgres and a local HTTPS server |
 | `assets/scripts/check_api.py` | `scripts/` | House rules, and nothing that breaks clients (uses oasdiff) |
+| `assets/openapi/` | your service | Small samples for TypeScript (Fastify), Go (huma) and Rust (axum) that generate the file and answer errors as documented |
 | `assets/workflows/api.yml` | `.github/workflows/` | Runs that check on pull requests |
 
-In another language, keep the design and the tests, and use what the stack offers. For a few events to one known receiver, a queue is simpler than your own webhooks.
+For the other parts in another language, keep the design and the tests, and use what the stack offers. For a few events to one known receiver, a queue is simpler than your own webhooks.
 
 ## Definition of done
 
@@ -115,6 +116,7 @@ For a change: the contract first (method, path, an example of the request, the a
 ## References (read when needed)
 
 - `references/http-api.md`: paths, methods, status codes, errors, lists, values, updates, long jobs, limits
+- `references/openapi-setup.md`: getting an OpenAPI file from FastAPI, TypeScript, Go or Rust code, and what generated files get wrong
 - `references/changing-an-api.md`: what breaks clients, versions, retiring something, the contract check
 - `references/repeats.md`: idempotency keys, two at once, calling others, finding out why something happened twice
 - `references/webhooks.md`: receiving and sending, signatures, order, rotation, finding a missing event

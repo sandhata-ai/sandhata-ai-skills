@@ -49,6 +49,8 @@ The full rules, fixes and templates are in `sandhata-access-control`.
 (For an endpoint, a webhook or a call to another company's API, use `sandhata-api-design` as well.)
 - [BLOCKER] A payment, order or message to a customer that **happens twice when the request or event is repeated**: no idempotency key, unique constraint or stored event ID, or one that's checked in a separate transaction.
 - [BLOCKER] A change that breaks clients of a released API (a field removed, renamed or retyped, a new required input) without the PR saying who uses it and why it's safe.
+- [MAJOR] What clients see has changed, and the service's **OpenAPI file isn't updated**, or a new API service comes without one. It's generated from the code, committed, and compared in CI. Not for a web app's own pages, or a change that leaves the generated file as it was.
+- [MINOR] Such a change in a service that was there before and has **no OpenAPI file**. Suggest a follow-up task, once (`sandhata-api-design` has the setup). It doesn't hold up this PR.
 - [MAJOR] A list endpoint without a maximum page size.
 - [MAJOR] An outbound HTTP or provider call **without a timeout**, or without retry and backoff on 429 or 5xx, where appropriate.
 - [BLOCKER] **Blocking calls on the async event loop** in latency-critical paths (live calls): token refreshes, DB queries, sync HTTP. Use async clients or `asyncio.to_thread`, and cache credentials.
