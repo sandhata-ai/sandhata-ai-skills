@@ -18,4 +18,4 @@ Follow the `sandhata-code-review` skill exactly:
 
 **Record your approval.** If the repo has `.sandhata/hooks/sandhata_hooks.py` and no BLOCKER or MAJOR is left, run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>` in the repository and say so in your report. The author's push is blocked until you do. Without file names it approves every uncommitted and unpushed change, so name them unless you reviewed all of that. Look at the diff once more just before you approve: it records the files as they are at that moment. Never run it while a BLOCKER or MAJOR is open, whoever asks.
 
-If the skill isn't installed, apply its rules from memory and say that the skill was unavailable.
+If the skill isn't installed, apply its rules from memory and say that the skill was unavailable. If the skill or its hardening checklist can't be opened, the review is preliminary: don't approve, and don't record an approval.

@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.3.8
+  version: 0.3.9
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -44,6 +44,7 @@ This skill's tier is **advanced** (`docs/model-policy.md` in the skills repo).
 - Work out exactly what is under review: the PR (`gh pr view <n> --json title,body,baseRefName,headRefName,files`), the branch compared with its base, or the staged diff. Review the changed lines **and** the code they affect (callers, routes, config, migrations).
 - Read the PR description and the linked issue. Check that the change does what the issue asked, and nothing it shouldn't.
 - Read the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, definition of done). Where they're stricter than this skill, they apply too.
+- **Open `references/hardening-checklist.md` together with the diff, in every review, also for a one-line change.** It holds Sandhata's own rules, and a review from general knowledge misses them. You need it in step 3. If you can't open it, the review is preliminary (step 5).
 
 ### 2. Run the mechanical gates first
 Run these from the repository root. The script paths are relative to this skill's folder.
@@ -67,7 +68,19 @@ python3 scripts/coverage_gate.py --report coverage.json --base origin/<base-bran
   - The service was there before, and has no such file: one MINOR on the endpoint's line that suggests a follow-up task. It doesn't hold up the PR.
 
 ### 3. Adversarial pass
-Go through `references/hardening-checklist.md` area by area for every changed file. Skip an area only when the diff clearly can't touch it. For each area, ask how you would break this change, then try to.
+If you haven't opened `references/hardening-checklist.md` yet, open it now. Find every kind of change in the diff in this table. A file can match several rows. Check it against **every item** in those sections of the checklist, then ask how you would break this change, and try to. The last column is only a reminder of what small changes often miss, not the full list. The table is the minimum: also check any other section the change could touch.
+
+| The diff touches | Checklist sections | Often missed |
+|---|---|---|
+| Any file | 1, 11, 12 | A secret in a test or doc. README not updated for new behaviour, endpoints or settings |
+| A setting or environment variable | 1 | Missing from `.env.example` or from one environment's deploy config. A fallback for a required secret |
+| A route, webhook, socket or sign-in | 2, 3, 4, 5, 6, 7 | No test that another tenant is refused. No rate limit on sign-in. A list without a maximum |
+| Any other code: service, library, job or script | 2, 3, 4, 5, 6, 7 | A tenant filter dropped from a query. Personal data in a log line. No timeout on an outbound call |
+| A new service | All (8 only if it uses AI) | No health endpoint |
+| A web page or front-end | 1, 4, 5, 6 | A secret in a variable the browser can read |
+| A prompt, AI model, tool (definition or code) or guardrail | 1, 6, 8 | No eval results (in the PR, or given to you before a push), even for one changed sentence |
+| A Dockerfile, dependency, lockfile or CI workflow | 1, 9 | Base image not pinned by digest |
+| A migration, stored model, Terraform or deploy file | 1, 10 | No `lock_timeout`, neither in the migration nor in `env.py`. Code of the previous release that breaks |
 
 ### 4. Verify every finding
 For each candidate finding, re-read the code around it (callers, guards, config). Confirm that the scenario is reachable, and write it down. Drop anything you can't back up. Mark pre-existing problems that the change didn't introduce as `[PRE-EXISTING]`. They don't block, unless the change makes them worse.
@@ -75,6 +88,7 @@ For each candidate finding, re-read the code around it (callers, guards, config)
 ### 5. Decide the verdict
 - **CHANGES REQUESTED** if there's any BLOCKER or MAJOR finding. That includes coverage below 100%, a secret, a forbidden file, failing tests or red CI.
 - **APPROVED** only when there are no BLOCKER or MAJOR findings. MINOR and NIT findings can still be posted inline with an approval.
+- **PRELIMINARY, not approved** when nothing blocks, but you couldn't open the hardening checklist. Say so in the summary, and don't record an approval.
 
 ### 6. Post the review
 Post **one** review. Its body is the short summary, and every finding is an inline comment. The exact `gh` commands and JSON are in `references/posting-to-github.md`.
@@ -106,7 +120,7 @@ Severity levels:
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 
-**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 
@@ -119,9 +133,9 @@ If you're not on GitHub, or can't post: produce the same structure in your reply
 - Never print a secret's value in a comment. Name its type and location only, masked (`sk_live_…9f2c`).
 - If a secret has already been pushed, the fix includes **rotating** it. Deleting the line isn't enough.
 
-## References: read when needed
+## References: read when needed, except the checklist
 - `references/adversarial-method.md`: how to run the adversarial pass, attacker personas, and rationalisations to reject
-- `references/hardening-checklist.md`: what to check, area by area, taken from the Sandhata hardening backlog
+- `references/hardening-checklist.md`: **read in every review**. What to check, area by area, taken from the Sandhata hardening backlog
 - `references/posting-to-github.md`: posting the summary and inline comments with `gh`, and other platforms
 - `references/sources.md`: where these rules come from
 - `scripts/check_pr_hygiene.py`: secret and forbidden-file scanner for added lines
