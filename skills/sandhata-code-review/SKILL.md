@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.4.2
+  version: 0.4.3
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -28,7 +28,7 @@ metadata:
 3. **Comments are always inline**, on the exact line or lines they concern. The one exception is a **single short summary comment at the top**, posted first, that states the verdict and why. Findings never live only in the summary.
 4. **Unit test coverage must be 100%.** Anything below 100% is flagged, both on the changed lines and for the package total. Uncovered changed lines get inline comments.
 5. **No hard-coded secrets.** API keys, tokens, passwords, private keys and connection strings with credentials in any added line (code, config, prompts, scripts, docs, tests) are a **BLOCKER**.
-6. **No committed secret files.** `.env` and `.env.*` (except `.env.example`, `.env.sample` and `.env.template` that hold placeholders only), key and certificate files, service-account JSON, `*.tfstate` and similar are a **BLOCKER**.
+6. **No committed secret files.** `.env` and `.env.*` (except `.env.example`, `.env.sample` and `.env.template` that hold placeholders only), key and certificate files, service-account JSON, `*.tfstate` and similar are a **BLOCKER**. The one exception: env files without secrets that the repository lists in `.sandhata/allowed-env-files`. Check their values, and that a new entry in the list is justified.
 7. **Reviews run on an advanced model** (Claude Opus or Fable, or the organisation's most capable OpenAI model) at high effort. See "Model" below.
 
 ## Model

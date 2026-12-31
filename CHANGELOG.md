@@ -2,6 +2,19 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.22.0] - 2026-12-31
+
+### Added
+- `.sandhata/allowed-env-files`: a repository can list env files that it commits on purpose, without secrets. The hooks and the secret scan then allow them, and scan their contents more strictly. Reading a listed file works once the list is on the default branch, so an agent can't list one for itself. See [the docs](docs/hooks.md#env-files-that-a-repository-keeps-on-purpose).
+
+### Fixed
+- GitHub Copilot also reads `.claude/settings.json`. On Windows, or without `python3`, our hook failed there, and Copilot then denies every command. The hook command now works in PowerShell too, never fails, and steps aside for Copilot. Re-run `install_hooks.py` with `--user` first if you use the hooks for yourself, or you see some output twice, and then in each repository that has them.
+
+### Changed
+- In Claude Code, the guard blocks through its JSON answer instead of exit code 2. If the guard itself breaks, you see a message.
+- CI runs the hook commands on Windows as well.
+- `sandhata-code-review` 0.4.3: knows the list of allowed env files.
+
 ## [0.21.0] - 2026-12-31
 
 ### Added

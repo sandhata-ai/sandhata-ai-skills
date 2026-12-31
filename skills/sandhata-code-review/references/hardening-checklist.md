@@ -4,7 +4,7 @@ Each item is a class of gap Sandhata has seen in real codebases. Check every cha
 
 ## 1. Secrets and configuration
 - [BLOCKER] Secrets in any added line: provider keys (Stripe `sk_live_`/`sk_test_`, Cal.com `cal_live_`, OpenAI, Anthropic, Google, AWS, GitHub, Slack, Twilio, SendGrid), private keys, service-account JSON, passwords in URLs, high-entropy values assigned to `*SECRET*`, `*PASSWORD*`, `*API_KEY*` or `*TOKEN*`. This includes **deploy scripts, prompt templates, test files, eval configs and docs**.
-- [BLOCKER] Committed `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `credentials*.json`, `*.tfstate`, kubeconfig. Only `.env.example`, `.env.sample` and `.env.template` with placeholder values are allowed.
+- [BLOCKER] Committed `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `credentials*.json`, `*.tfstate`, kubeconfig. Only `.env.example`, `.env.sample` and `.env.template` with placeholder values are allowed, and env files without secrets that the repository lists in `.sandhata/allowed-env-files`.
 - [BLOCKER] Secrets placed in **LLM prompt text**. The model can be talked into repeating them, and prompts get logged. Secrets go in server-side tool calls.
 - [BLOCKER] A secret read from a variable exposed to the browser (`NEXT_PUBLIC_*`, `VITE_*`, `REACT_APP_*`).
 - [BLOCKER] A **fallback default for a required secret** (for example a JWT key defaulting to a published string). A missing required secret must stop startup.

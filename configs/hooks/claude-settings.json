@@ -1,16 +1,16 @@
 {
   "hooks": {
     "SessionStart": [
-      {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" context --tool claude", "timeout": 15}]}
+      {"matcher": "startup|resume|clear|compact", "hooks": [{"type": "command", "command": "python3 -I -c \"import os,runpy;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.sandhata','hooks','sandhata_hooks.py');os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" context --tool claude; exit 0", "timeout": 15}]}
     ],
     "PreToolUse": [
-      {"matcher": "Bash|Read|Grep", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" guard --tool claude", "timeout": 90}]}
+      {"matcher": "Bash|Read|Grep", "hooks": [{"type": "command", "command": "python3 -I -c \"import os,runpy;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.sandhata','hooks','sandhata_hooks.py');os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" guard --tool claude; exit 0", "timeout": 90}]}
     ],
     "PostToolUse": [
-      {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" format --tool claude", "timeout": 60}]}
+      {"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "python3 -I -c \"import os,runpy;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.sandhata','hooks','sandhata_hooks.py');os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" format --tool claude; exit 0", "timeout": 60}]}
     ],
     "Stop": [
-      {"hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.sandhata/hooks/sandhata_hooks.py\" usage --tool claude; exit 0", "timeout": 20}]}
+      {"hooks": [{"type": "command", "command": "python3 -I -c \"import os,runpy;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.sandhata','hooks','sandhata_hooks.py');os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" usage --tool claude; exit 0", "timeout": 20}]}
     ]
   }
 }

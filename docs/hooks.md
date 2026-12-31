@@ -15,7 +15,7 @@ The idea comes from popular Claude Code setups, for example [this write-up of Se
 
 ## What the guard blocks
 
-Blocked commands exit with code 2 and give a reason, and the agent sees that reason. Commands are tokenised quote-aware, and heredoc bodies are skipped, so text in commit messages, `grep` patterns or `echo` is never mistaken for a command. Commands inside `bash -c "…"` and `$(…)` are checked too.
+In Claude Code a block is a JSON answer; the other tools also get exit code 2 (see [below](#how-each-tool-runs-them)). Commands are tokenised quote-aware, and heredoc bodies are skipped, so text in commit messages, `grep` patterns or `echo` is never mistaken for a command. Commands inside `bash -c "…"` and `$(…)` are checked too.
 
 | Rule | Examples blocked | Still allowed |
 |---|---|---|
@@ -26,6 +26,20 @@ Blocked commands exit with code 2 and give a reason, and the agent sees that rea
 | Committing secrets | `git add .env`, `git add *.pem`, `git add -f …`, and **any commit or push whose changes contain a secret or forbidden file**. This uses the `check_pr_hygiene.py` scan from `sandhata-code-review`, with values masked. A push is compared with its upstream, `origin/HEAD`, or `origin/main` or `origin/master`. On a first push with no remote branch, every tracked file is scanned. | `git add .env.example` |
 | Secrets into the AI's context | `cat .env`, `grep KEY .env`, `sed -n 1p .env`, `rg … .env.local`, `head ~/.ssh/id_rsa`, `cp .env x`, and the tool's own read or search of `.env*`, `*.pem`, `*.key` or credential files | `.env.example`, `*.pub`, `grep -rn ".env" src`, `rg -t py ".env"`, `cp .env.example .env`, writing with `> .env` or `sed -i` |
 | Running untrusted code | `curl … \| bash`, `wget … \| sudo sh`, a download piped into `python`, `node`, `perl` or `ruby` | Download, read, then run |
+
+### Env files that a repository keeps on purpose
+
+Some repositories commit env files with settings but no secrets, such as `deploy/config/api.dev.env`. List their exact paths in `.sandhata/allowed-env-files`, one per line (`#` starts a comment):
+
+```
+deploy/config/api.dev.env
+deploy/config/api.staging.env
+```
+
+- The hooks and the secret scan then allow these files. Everything else stays blocked, and only env files can be listed, not keys.
+- The contents are still scanned, more strictly than elsewhere: in these files, a value without quotes counts too.
+- **Listing a file is a person's decision,** because the AI can then read it. For reading and `git add`, the list and the file have to be on the remote's default branch. So an agent can't list a file for itself, and a new env file is added by a person. The secret scan already accepts the list of the commits it checks, because a reviewer sees it before the push.
+- In a command with `cd`, a relative path to a listed file stays blocked. Use the path from the current directory, or the full path.
 
 ### The review gate
 
@@ -119,7 +133,7 @@ It copies the scripts to `~/.sandhata/hooks/` and merges the hooks into `~/.clau
   - Token report: `python3 ~/.sandhata/hooks/sandhata_hooks.py usage-report --days 30`
   - Approval by a reviewer: `python3 ~/.sandhata/hooks/sandhata_hooks.py approve <files>`
   - For unattended reviews, allow that command, and also the full path that the block message shows: `Bash(python3 ~/.sandhata/hooks/sandhata_hooks.py approve:*)` and `Bash(python3 /Users/you/.sandhata/hooks/sandhata_hooks.py approve:*)`.
-- **Windows:** the command needs a POSIX shell, such as Git Bash. We haven't tested it there.
+- **Windows:** CI runs the hook commands there in PowerShell. We haven't tried a whole Claude Code session.
 - **Taking them out:** the same command with `--remove`. The logs stay.
 
 This is for you alone. Colleagues and cloud agents get the hooks only from a repository that has them committed.
@@ -135,19 +149,21 @@ One script handles all four tools. It reads each tool's JSON on stdin and answer
 | **Pre-tool guard** | `PreToolUse`, matcher `Bash\|Read` | `PreToolUse`, matcher `Bash` | `beforeShellExecution` (`failClosed: true`) and `beforeReadFile` | `preToolUse` (every tool; the script ignores non-shell, non-read tools) |
 | **Post-edit format** | `PostToolUse`, matcher `Edit\|Write\|MultiEdit` | `PostToolUse`, matcher `Edit\|Write` (covers `apply_patch`) | `afterFileEdit` | `postToolUse` |
 | **End of a turn** | `Stop`: `{"systemMessage": …}`, shown to the user only | Not used | Not used | Not used |
-| **How a block works** | Exit 2, reason on stderr | Exit 2, reason on stderr | Exit 2, plus `{"permission":"deny", …}` | Exit 2, plus `{"permissionDecision":"deny", …}` |
+| **How a block works** | JSON with `"permissionDecision":"deny"`; the command itself always exits with 0 | Exit 2, reason on stderr | Exit 2, plus `{"permission":"deny", …}` | Exit 2, plus `{"permissionDecision":"deny", …}` |
 | **Before first use** | Nothing. Review it in `/hooks`. | **Trust the hooks once with `/hooks`** (Codex asks again whenever a hook changes) | Restart Cursor. Check **Settings → Hooks**. | Nothing for CLI and cloud agent. VS Code: hooks are in preview; keep `chat.useHooks` on. |
 
 ### Tool-specific notes
-- **Claude Code:** project hooks run for everyone who opens the repo. Personal additions go in `.claude/settings.local.json`. The plugin deliberately **doesn't** turn hooks on automatically, because hooks run commands and the team should opt in by committing them.
+- **Claude Code:** project hooks run for everyone who starts it in the root of the repo; in a subfolder, Claude Code doesn't load them. The settings and the scripts belong together: update both with the installer, because an older script with newer settings doesn't block. Personal additions go in `.claude/settings.local.json`. The plugin deliberately **doesn't** turn hooks on automatically, because hooks run commands and the team should opt in by committing them.
 - **Codex:** hooks are on by default (`[features] hooks = true`). Project hooks load only when the project is trusted.
 - **Cursor:**
+  - Cursor may also read `.claude/settings.json`. We haven't tested what our Claude Code hooks do there, above all on Windows. If they get in the way, turn off the import of Claude Code hooks in Cursor's settings.
   - The shell guard is set to fail closed. If `python3` is missing, shell commands are blocked rather than run unguarded.
   - `sessionStart` needs a recent Cursor. Older versions report "Unknown hook type" and skip it, while the guard and format hooks still work.
 - **Copilot:**
   - The cloud agent runs only `bash` hooks, and only from `.github/hooks/`.
   - A crash in a `preToolUse` hook denies the tool call.
-  - VS Code can also read Claude's `.claude/settings.json` hooks when `chat.useClaudeHooks` is enabled. Use one or the other, not both, or every hook runs twice.
+  - Copilot CLI and VS Code also read `.claude/settings.json`. Our hooks there step aside for Copilot, so nothing runs twice, and a repository that has only the Claude Code hooks doesn't affect Copilot users. For Copilot, install its own config with `--tool copilot`.
+  - That was different before 0.22.0: on Windows the hook failed, and Copilot then denies every command. Re-run the installer in repositories with an older copy.
 
 ## Optional hooks we don't ship
 
