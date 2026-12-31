@@ -12,6 +12,9 @@ Subcommands (each reads the tool's hook JSON on stdin):
 
   python3 sandhata_hooks.py <context|guard|format|usage> --tool <claude|codex|cursor|copilot>
 
+With `--user` (installed for one person, in Claude Code's personal settings), a subcommand other
+than `guard` does nothing in a project that runs it itself, so nothing is shown or done twice.
+
 Two more subcommands are run by an agent or a person, not by the tool:
   approve  Record that the current changes passed review, so that `guard` lets them be pushed.
 
@@ -1123,6 +1126,22 @@ def guard(p: dict, tool: str) -> int:
 # ---------------------------------------------------------------- format
 
 
+def _uses_ruff(folder: Path, root: Path) -> bool:
+    """Whether the project configures ruff for this folder, up to its root."""
+    for d in (folder, *folder.parents):
+        if (d / "ruff.toml").is_file() or (d / ".ruff.toml").is_file():
+            return True
+        try:
+            text = (d / "pyproject.toml").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        if re.search(r"^\[tool\.ruff\b", text, re.MULTILINE):
+            return True
+        if d == root:
+            break
+    return False
+
+
 def fmt(p: dict, tool: str) -> int:
     if os.environ.get("SANDHATA_HOOKS_FORMAT", "1") == "0":
         return 0
@@ -1142,6 +1161,8 @@ def fmt(p: dict, tool: str) -> int:
         if any(part in (".git", "node_modules", ".venv") for part in path.parts):
             continue
         if path.suffix in (".py", ".pyi") and ruff:
+            if p.get("personal") and not _uses_ruff(path.parent, root.resolve()):
+                continue  # not our standard to impose on every project
             cmd = [ruff, "format", "--quiet", str(path)]
         elif (
             path.suffix
@@ -1237,7 +1258,7 @@ def usage(p: dict, tool: str) -> int:
         sandhata_usage = _usage_module()
         project = os.environ.get("CLAUDE_PROJECT_DIR")
         root = Path(project) if project else start_dir(p)
-        text = sandhata_usage.record(p, _local_dir(root))
+        text = sandhata_usage.record(p, _usage_dir(root))
     except Exception as exc:  # the transcript's format can change with any release
         _warn(f"no token count for this turn ({type(exc).__name__}: {exc})")
         return 0
@@ -1246,14 +1267,41 @@ def usage(p: dict, tool: str) -> int:
     return 0
 
 
+def _usage_dir(root: Path) -> Path:
+    """In the repository's .git, or in the home folder for work outside a repository."""
+    try:
+        return _local_dir(root)
+    except GitError:
+        return Path.home() / ".sandhata" / "local"
+
+
 def usage_report(days: int) -> int:
     sandhata_usage = _usage_module()
-    try:
-        print(sandhata_usage.report(_local_dir(Path.cwd()), days))
-    except GitError as exc:
-        print(f"usage-report: {exc}", file=sys.stderr)
-        return 1
+    print(sandhata_usage.report(_usage_dir(Path.cwd()), days))
     return 0
+
+
+# ---------------------------------------------------------------- personal hooks
+
+
+def _project_runs(command: str, p: dict) -> bool:
+    """Whether the project's own Claude Code settings run this subcommand with its own script."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    root = Path(project) if project else repo_root(p)
+    script = root / ".sandhata" / "hooks" / MARK
+    if not script.is_file() or script.samefile(__file__):
+        return False  # in the home folder, the "project's" script is this one
+    ours = re.compile(rf"{re.escape(MARK)}[\"']? {command}\b")
+    for name in ("settings.json", "settings.local.json"):
+        try:
+            data = json.loads((root / ".claude" / name).read_text(encoding="utf-8"))
+            groups = [g for event in data["hooks"].values() for g in event]
+            commands = [str(h.get("command")) for g in groups for h in g["hooks"]]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if any(ours.search(c) and "--user" not in c for c in commands):
+            return True
+    return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1263,6 +1311,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=("context", "guard", "format", "usage", "approve", "usage-report"),
     )
     ap.add_argument("--tool", choices=TOOLS)
+    ap.add_argument(
+        "--user",
+        action="store_true",
+        help="run as a personal hook: do nothing where the project has this hook itself",
+    )
     ap.add_argument(
         "--committed",
         action="append_const",
@@ -1283,6 +1336,11 @@ def main(argv: list[str] | None = None) -> int:
     if not a.tool:
         ap.error("--tool is required")
     payload = load_payload()
+    if a.user:
+        # The guard always runs: the project's may be older, or not loaded in this session.
+        if a.command != "guard" and _project_runs(a.command, payload):
+            return 0
+        payload["personal"] = True
     handlers = {"context": context, "guard": guard, "format": fmt, "usage": usage}
     return handlers[a.command](payload, a.tool)
 

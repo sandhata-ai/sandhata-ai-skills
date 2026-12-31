@@ -87,7 +87,7 @@ Sandhata also recommends four **hooks**, commands each tool runs at fixed points
 - **After an edit:** format the file.
 - **At the end of a turn** (Claude Code only): show what the turn used in tokens, and [log it on this machine](docs/hooks.md#token-use).
 
-Install them per repository with `install.sh … --scope project --hooks`. See [docs/hooks.md](docs/hooks.md) for the rules, the port for each tool, and their limits.
+Install them per repository with `install.sh … --scope project --hooks`, or in Claude Code for all your own sessions with `scripts/install_hooks.py --user`. See [docs/hooks.md](docs/hooks.md) for the rules, the port for each tool, and their limits.
 
 ## Using a skill
 

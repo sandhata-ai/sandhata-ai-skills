@@ -996,5 +996,222 @@ class InstallHooksTests(unittest.TestCase):
             )
 
 
+@unittest.skipIf(os.name == "nt", "the command needs a POSIX shell")
+class PersonalHooksTests(unittest.TestCase):
+    """install_hooks.py --user: the hooks in every session of one person."""
+
+    def setUp(self) -> None:
+        self.repo = make_repo()
+        self.home = Path(tempfile.mkdtemp())
+        self.settings = self.home / ".claude" / "settings.json"
+        for folder in (self.repo, self.home):
+            self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+    def install(self, *args: str) -> subprocess.CompletedProcess:
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+        return subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "install_hooks.py"), *args],
+            env={**env, "HOME": str(self.home)},
+            capture_output=True,
+            text=True,
+        )
+
+    def fire(self, event: str, payload: dict) -> subprocess.CompletedProcess:
+        """Run the installed command as Claude Code does."""
+        data = json.loads(self.settings.read_text())
+        command = data["hooks"][event][0]["hooks"][0]["command"]
+        return subprocess.run(
+            ["bash", "-c", command],
+            input=json.dumps(payload),
+            env={
+                **os.environ,
+                "HOME": str(self.home),
+                "CLAUDE_PROJECT_DIR": str(self.repo),
+            },
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_it_guards_a_repository_without_hooks(self) -> None:
+        self.assertEqual(self.install("--user").returncode, 0)
+        blocked = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
+        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        allowed = self.fire("PreToolUse", bash("git status", str(self.repo)))
+        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+    def test_a_blocked_push_names_a_script_that_exists(self) -> None:
+        self.install("--user")
+        (self.repo / "new.py").write_text("x = 1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "new")
+        push = bash("git push -u origin HEAD", str(self.repo))
+        blocked = self.fire("PreToolUse", push)
+        self.assertEqual(blocked.returncode, 2)
+        script = self.home.resolve() / ".sandhata" / "hooks" / "sandhata_hooks.py"
+        self.assertIn(f"python3 {script} approve", blocked.stderr)
+        subprocess.run(
+            [sys.executable, str(script), "approve", "--committed"],
+            cwd=self.repo,
+            check=True,
+            capture_output=True,
+        )
+        self.assertEqual(self.fire("PreToolUse", push).returncode, 0)
+
+    def test_it_stands_back_where_the_project_has_the_same_hook(self) -> None:
+        self.install("--user")
+        install_hooks.install(self.repo, ["claude"])
+        self.assertEqual(self.fire("SessionStart", {}).stdout, "")
+        # Not the guard: the project's own may be older, or not loaded.
+        done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
+        self.assertEqual(done.returncode, 2)
+
+    def test_it_runs_in_the_home_folder(self) -> None:
+        self.install("--user")
+        self.repo = self.home
+        self.assertIn("Sandhata standards", self.fire("SessionStart", {}).stdout)
+        done = self.fire("PreToolUse", bash("git push --force", str(self.home)))
+        self.assertEqual(done.returncode, 2)
+
+    def test_personal_hooks_in_project_settings_are_not_the_projects(self) -> None:
+        self.install("--user")
+        install_hooks.install(self.repo, ["claude"])
+        shutil.copy2(self.settings, self.repo / ".claude" / "settings.json")
+        self.assertIn("Sandhata standards", self.fire("SessionStart", {}).stdout)
+
+    def test_it_fills_in_what_the_project_lacks(self) -> None:
+        self.install("--user")
+        install_hooks.install(self.repo, ["claude"])
+        project = self.repo / ".claude" / "settings.json"
+        data = json.loads(project.read_text())
+        del data["hooks"]["SessionStart"]
+        project.write_text(json.dumps(data))
+        self.assertIn("Sandhata standards", self.fire("SessionStart", {}).stdout)
+        # Settings that name a script that isn't there protect nothing.
+        shutil.rmtree(self.repo / ".sandhata")
+        done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
+        self.assertEqual(done.returncode, 2)
+
+    def test_damaged_project_settings_do_not_turn_it_off(self) -> None:
+        self.install("--user")
+        install_hooks.install(self.repo, ["claude"])
+        for text in ("{", "[]", '{"hooks": {"PreToolUse": [1]}}'):
+            (self.repo / ".claude" / "settings.json").write_text(text)
+            done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
+            self.assertEqual(done.returncode, 2, text)
+
+    def test_an_unreadable_script_blocks_nothing(self) -> None:
+        self.install("--user")
+        script = self.home / ".sandhata" / "hooks" / "sandhata_hooks.py"
+        script.chmod(0)
+        if not os.access(script, os.R_OK):  # root can read it anyway
+            done = self.fire("PreToolUse", bash("ls", str(self.repo)))
+            self.assertEqual(done.returncode, 0)
+
+    def test_a_missing_script_blocks_nothing(self) -> None:
+        self.install("--user")
+        shutil.rmtree(self.home / ".sandhata")
+        for event in ("SessionStart", "PreToolUse", "PostToolUse", "Stop"):
+            done = self.fire(event, bash("ls", str(self.repo)))
+            self.assertEqual(done.returncode, 0, event)
+
+    def test_it_formats_only_where_the_project_configures_ruff(self) -> None:
+        self.install("--user")
+        (self.home / "bin").mkdir()
+        ruff = self.home / "bin" / "ruff"
+        ruff.write_text('#!/bin/sh\nfor f; do :; done\necho formatted > "$f"\n')
+        ruff.chmod(0o755)
+        code = self.repo / "src" / "a.py"
+        code.parent.mkdir()
+        code.write_text("x=1\n")
+        edit = {
+            "tool_name": "Edit",
+            "tool_input": {"file_path": str(code)},
+            "cwd": str(self.repo),
+        }
+        path = f"{self.home / 'bin'}{os.pathsep}{os.environ['PATH']}"
+        with unittest.mock.patch.dict(os.environ, {"PATH": path}):
+            self.fire("PostToolUse", edit)
+            self.assertEqual(code.read_text(), "x=1\n")
+            (self.repo / "pyproject.toml").write_text("[tool.ruff]\n")
+            self.fire("PostToolUse", edit)
+            self.assertEqual(code.read_text(), "formatted\n")
+            code.write_text("x=1\n")
+            (self.repo / "pyproject.toml").unlink()
+            (self.repo / "ruff.toml").write_text("")
+            self.fire("PostToolUse", edit)
+        self.assertEqual(code.read_text(), "formatted\n")
+
+    def test_install_keeps_other_settings_and_remove_undoes_it(self) -> None:
+        self.settings.parent.mkdir()
+        mine = {"hooks": [{"type": "command", "command": "echo mine"}]}
+        before = {"model": "opus", "hooks": {"Stop": [mine]}}
+        self.settings.write_text(json.dumps(before))
+        self.install("--user", "--dry-run")
+        self.assertEqual(json.loads(self.settings.read_text()), before)
+        self.install("--user")
+        self.install("--user")
+        data = json.loads(self.settings.read_text())
+        self.assertEqual(data["model"], "opus")
+        self.assertEqual(len(data["hooks"]["Stop"]), 2)
+        self.install("--user", "--remove")
+        self.assertEqual(json.loads(self.settings.read_text()), before)
+        self.assertEqual(list((self.home / ".sandhata" / "hooks").iterdir()), [])
+
+    def test_remove_leaves_no_empty_hooks(self) -> None:
+        self.install("--user")
+        self.install("--user", "--remove")
+        self.assertEqual(json.loads(self.settings.read_text()), {})
+
+    def test_damaged_settings_are_left_alone(self) -> None:
+        self.settings.parent.mkdir()
+        self.settings.write_text("{")
+        done = self.install("--user")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.settings.read_text(), "{")
+        self.assertFalse((self.home / ".sandhata").exists())
+
+    def test_a_failed_write_keeps_the_settings(self) -> None:
+        self.settings.parent.mkdir()
+        before = '{"model": "\\ud800"}'  # valid JSON that can't be written as UTF-8
+        self.settings.write_text(before)
+        done = self.install("--user")
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(self.settings.read_text(), before)
+        self.assertFalse((self.home / ".sandhata").exists())
+
+    def test_a_failed_replace_keeps_the_settings(self) -> None:
+        self.settings.parent.mkdir()
+        self.settings.write_text("{}")
+        with (
+            unittest.mock.patch.object(os, "replace", side_effect=OSError("full")),
+            self.assertRaises(OSError),
+        ):
+            install_hooks._write(self.settings, "new")
+        self.assertEqual(self.settings.read_text(), "{}")
+        self.assertEqual(list(self.settings.parent.iterdir()), [self.settings])
+
+    def test_a_symlink_and_the_file_mode_survive(self) -> None:
+        self.settings.parent.mkdir()
+        real = self.home / "dotfiles.json"
+        real.write_text("{}")
+        real.chmod(0o640)
+        self.settings.symlink_to(real)
+        self.install("--user")
+        self.assertTrue(self.settings.is_symlink())
+        self.assertIn("hooks", json.loads(real.read_text()))
+        self.assertEqual(real.stat().st_mode & 0o777, 0o640)
+
+    def test_wrong_arguments(self) -> None:
+        for args in (
+            ["--user", "--target", "."],
+            ["--user", "--tool", "codex"],
+            ["--target", ".", "--tool", "claude", "--remove"],
+            ["--tool", "claude"],
+        ):
+            self.assertEqual(self.install(*args).returncode, 2, args)
+
+
 if __name__ == "__main__":
     unittest.main()
