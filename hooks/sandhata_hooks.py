@@ -1167,7 +1167,8 @@ def context(p: dict, tool: str) -> int:
     root = repo_root(p)
     lines = [
         "Sandhata standards (from sandhata-ai-skills) apply in this repository:",
-        "- Planning, design and every review use an advanced model; routine changes a standard one.",
+        "- Planning, design and every review use an advanced model; only a review may fall "
+        "back, and only when none is available. Routine changes use a standard one.",
         "- Code you write is reviewed by a separate reviewer subagent before any push "
         "(sandhata-review-before-push). Fix every BLOCKER and MAJOR first.",
         "- Unit coverage stays at 100%. No hard-coded secrets; never commit .env or key files.",

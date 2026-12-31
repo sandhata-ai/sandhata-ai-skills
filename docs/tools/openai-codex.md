@@ -81,6 +81,8 @@ codex --profile sandhata-advanced
 $sandhata-review-before-push Act as the reviewer. Review the diff of this branch against origin/dev with $sandhata-code-review. Report findings as path:line [SEVERITY] title / scenario / fix. Don't edit files or post to GitHub.
 ```
 
+If the advanced model's quota is used up, start the reviewer with `codex --profile sandhata-standard -c model_reasoning_effort="high"` instead, and tell it that the quota is used up, or it can't approve. See the [model policy](../model-policy.md#when-no-advanced-model-is-available).
+
 Paste the findings into the first session, let it fix them, and repeat until the reviewer reports no BLOCKER or MAJOR findings. Then push, and put the review record in the PR description.
 
 ## 5. Turn a skill off (without deleting it)

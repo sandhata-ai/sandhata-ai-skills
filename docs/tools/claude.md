@@ -37,7 +37,7 @@ The plugin, and `install.sh --tool claude`, also install three agents that pin a
 - `sandhata-planner` (Opus, high effort): planning and design
 - `sandhata-implementer` (Sonnet, medium effort): routine, well-specified changes
 
-Run a review with `/sandhata-code-review` (it switches to Opus for that turn), or ask Claude to use the `sandhata-reviewer` agent. For everyday sessions, `/model opusplan` plans on Opus and implements on Sonnet.
+Run a review with `/sandhata-code-review` (it switches to Opus for that turn), or ask Claude to use the `sandhata-reviewer` agent. If the Opus quota is used up, see [how to fall back](../model-policy.md#when-no-advanced-model-is-available). For everyday sessions, `/model opusplan` plans on Opus and implements on Sonnet.
 
 ### Concise output
 
