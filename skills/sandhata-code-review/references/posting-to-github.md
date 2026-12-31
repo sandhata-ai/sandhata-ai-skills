@@ -21,7 +21,7 @@ Inline comments must target lines that are **in the diff** (added or context lin
 {
   "commit_id": "<HEAD_SHA>",
   "event": "REQUEST_CHANGES",
-  "body": "❌ Changes requested: hard-coded API key in app/prompts.py and 3 uncovered changed lines (96.4% changed, 81.2% total; standard is 100%).\n2 blockers, 1 major. See inline comments.",
+  "body": "❌ Changes requested: hard-coded API key in app/prompts.py and 3 uncovered changed lines (96.4% changed, 81.2% total; standard is 100%).\n2 blockers, 1 major. See inline comments.\nReviewed by: Claude Opus",
   "comments": [
     {
       "path": "app/prompts.py",
@@ -42,8 +42,8 @@ Inline comments must target lines that are **in the diff** (added or context lin
 
 `event` is one of:
 - `REQUEST_CHANGES`: any BLOCKER or MAJOR finding
-- `APPROVE`: no BLOCKER or MAJOR findings, and you checked against the hardening checklist
-- `COMMENT`: use this when you can't approve or request changes, for example when reviewing your own PR (GitHub refuses both on your own PR). The summary still starts with ✅ Approved or ❌ Changes requested. Also use it when nothing blocks but you couldn't open the hardening checklist. That summary starts with ⚠️ Preliminary, not approved.
+- `APPROVE`: no BLOCKER or MAJOR findings, and the review isn't preliminary (`SKILL.md`, step 5)
+- `COMMENT`: use this when you can't approve or request changes, for example when the PR was opened from the account you post with (GitHub refuses both there). If you wrote the change yourself, give no verdict (`SKILL.md`, "Model"). The summary still starts with ✅ Approved or ❌ Changes requested. Also use it when nothing blocks but the review is preliminary. That summary starts with ⚠️ Preliminary, not approved.
 
 ### 3. Post it
 

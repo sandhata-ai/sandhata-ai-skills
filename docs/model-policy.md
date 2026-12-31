@@ -20,13 +20,13 @@ Every skill declares its tier in `metadata.model-tier`:
 
 | Skill | Tier | Notes |
 |---|---|---|
-| `sandhata-code-review` | advanced | Always. Reviews are adversarial and security-relevant. |
+| `sandhata-code-review` | advanced | Reviews are adversarial and security-relevant. A lower tier only as a [fallback](#when-no-advanced-model-is-available). |
 | `sandhata-python` | adaptive | Advanced for design-level, cross-cutting or risky changes; standard for routine, well-specified changes |
 | `sandhata-go` | adaptive | As for Python; concurrency, `unsafe` and cgo are advanced |
 | `sandhata-rust` | adaptive | As for Python; concurrency, `unsafe`, FFI and public API design are advanced |
 | `sandhata-typescript` | adaptive | As for Python; server actions that change data, concurrency and a library's public types are advanced |
 | `sandhata-secure-ai-usage` | adaptive | Follows the tier of the task it guards |
-| `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
+| `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier, or on a lower one as a [fallback](#when-no-advanced-model-is-available). |
 | `sandhata-delivery-planning` | advanced | Pins `model: opus`. Delegates to the `sandhata-planner` agent (read-only: enforced in Claude Code, by instruction in Copilot) when not on an advanced model. |
 | `sandhata-solution-design` | advanced | Pins `model: opus`. Same delegation as planning. |
 | `sandhata-api-design` | advanced | Pins `model: opus`. A mistake charges a customer twice, or breaks clients that we can't update. A lower tier only for one new optional field. |
@@ -38,13 +38,30 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-docker-build` | adaptive | Standard for template use and base image bumps; advanced for publish permissions, signing, the scan gate or a vulnerability exception |
 | `sandhata-ci-efficiency` | adaptive | Standard for routine workflow edits; advanced for required checks, permissions, secrets or whether a safety check runs |
 
+## When no advanced model is available
+
+A review doesn't wait for quota. If the quota of every advanced model is used up, or the plan doesn't include one, the review runs on the next tier down that is available, at high effort:
+- It is a full review, and **it may approve**, whatever the change touches.
+- **It names the model that ran it, and why it fell back**, in the review and in the PR's review record. So a human reviewer can decide to look closer, or to have it repeated.
+- Cost and speed are no reasons to fall back, and neither is a tool that can't switch models by itself: then the user starts the review on an advanced model. A lower-tier review without a valid reason is preliminary and doesn't approve.
+- Nobody approves their own code. The fallback reviewer is a fresh subagent or session too.
+
+This covers code reviews, before a push and on a PR. A lower-tier model misses more, so for a change to sign-in, tenancy, money, secrets or migrations, consider a second review once the quota is back. That is advice and doesn't hold up the merge.
+
+| Tool | How to fall back |
+|---|---|
+| **Claude Code** | Ask for the `sandhata-reviewer` agent on the other advanced model (Opus or Fable) if you have it, otherwise on Sonnet, and give the reason. A model named when the agent is started takes precedence over the one in its definition. Don't use `/sandhata-code-review` for this: it switches to Opus. |
+| **GitHub Copilot** | Start the review in a new chat, with the best model that is left in the model picker, and give the reason. |
+| **OpenAI Codex** | `codex --profile sandhata-standard -c model_reasoning_effort="high"`, in a new session. Give the reason. |
+| **Cursor, web apps** | A new chat on the best model that is left. Give the reason. |
+
 ## How each tool applies the policy
 
 A `SKILL.md` can't force a model in every tool, so the policy works in three ways:
 
-1. **Agent definitions that pin a model.** This repo ships `sandhata-planner` and `sandhata-reviewer` (advanced) and `sandhata-implementer` (standard) for Claude Code and Copilot. They always run on the model they name.
+1. **Agent definitions that pin a model.** This repo ships `sandhata-planner` and `sandhata-reviewer` (advanced) and `sandhata-implementer` (standard) for Claude Code and Copilot. They run on the model they name, unless you start them on another one.
 2. **Skill frontmatter** (Claude Code): `model` and `effort` in `SKILL.md` apply when you run the skill by name (`/sandhata-code-review`).
-3. **Instructions in each skill:** an advanced-tier skill tells the assistant to hand the work to an advanced-model agent when it isn't running on one. If it can't, it says so at the top of its output.
+3. **Instructions in each skill:** an advanced-tier skill tells the assistant to hand the work to an advanced-model agent when it isn't running on one. If it can't, it says so at the top of its output (a review: in the last line of its summary).
 
 | Tool | How to get the right model |
 |---|---|
@@ -121,5 +138,5 @@ When a task is running far beyond its typical size, **stop and re-plan** rather 
 ## Cost and access
 
 - Advanced models cost more per token. The policy limits them to the work where they pay for themselves. Routine implementation goes to the standard tier.
-- If your plan doesn't include an advanced model, use the best one you have. The skills still apply, and reviews state which model ran them.
+- If your plan doesn't include an advanced model, use the best one you have. The skills still apply, and reviews [state which model ran them](#when-no-advanced-model-is-available).
 - Model names change. The tier names in this policy stay fixed, and the AI Practice updates the mappings above and in `agents/` and `configs/`.

@@ -13,7 +13,7 @@ description: >-
   git history.
 metadata:
   owner: ai-practice
-  version: 0.2.0
+  version: 0.3.0
   status: draft
   model-tier: adaptive
   adoption: mandatory
@@ -54,9 +54,12 @@ Start a **subagent** whose job is only to review. It must not be the agent that 
 | OpenAI Codex | Start a separate run with `codex --profile sandhata-advanced` and ask it to review the diff with `sandhata-code-review`. |
 | Cursor, or no subagent support | Open a **new chat** on the most capable model, run `sandhata-code-review` on the diff, and paste the findings back. Say in the PR that the review was a separate session, not a subagent. |
 
+**If no advanced model is available** (the quota of each is used up, or the plan has none), don't wait and don't skip the review. Start the reviewer again as a fresh subagent or session on the next tier down, at high effort. Its approval counts, but only if you tell it why no advanced model is available. Cost and speed are no reasons. If the quota runs out in the middle of a review, the new reviewer reviews the whole change, and gets the earlier findings as well.
+
 **Brief the reviewer.** It knows only what you give it:
 - what changed and why (the issue or plan), and the base branch or commit range
 - the commands it can run (tests, coverage, the hygiene scan)
+- for a fallback: why no advanced model is available
 - **"Review this diff with the `sandhata-code-review` skill, adversarially. Report findings back to me as `path:line [SEVERITY] title / scenario / fix`. Don't post to GitHub and don't edit files."**
 - if the repo has the Sandhata hooks (`.sandhata/hooks/sandhata_hooks.py`): **"When no BLOCKER or MAJOR is left, record your approval with `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`."**
 
@@ -92,12 +95,14 @@ Pre-push review: sandhata-reviewer (Claude Opus, high effort), 2 rounds.
 Round 1: 2 blockers, 1 major, all fixed. Round 2: clean. Open minors: 1 (listed below).
 ```
 
+Name the model that really ran each round. After a fallback, for example: `Round 2 on Claude Sonnet (fallback: Opus quota used up)`.
+
 The PR still gets its normal review (`sandhata-code-review` and a human code owner). This loop happens *before* that, so human reviewers see cleaner changes.
 
 ## Rules
 - **No push without a clean independent review.** That covers "small" changes, test-only changes and fixes made in response to PR comments. The only exception is a change to documentation files alone. Comments and docstrings live in code files, so they get a (short) review too, and so do files that instruct agents, such as `AGENTS.md`, skills and prompts.
 - **The reviewer never edits the code.** The author owns every change.
-- **Use a different model where possible.** Prefer advanced (Opus or Fable). If only one model is available, still use a separate subagent or session with fresh context, and say so in the PR record.
+- **Use a different model where possible.** Prefer advanced (Opus or Fable), and fall back only when none is available (step 2). If only one model is available, still use a separate subagent or session with fresh context, and say so in the PR record.
 - **Never pass secrets to the reviewer.** Give it the diff and commands, not `.env` contents or tokens.
 - **Don't game the loop.** No splitting a change to dodge review, no disabling checks, and no marking findings resolved without changing the code or giving evidence.
 - **The user's own work counts too** when you are the one pushing it. Have it reviewed first, and ask the user before you change their code to fix a finding.

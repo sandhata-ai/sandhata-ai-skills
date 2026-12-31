@@ -2,6 +2,13 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.19.0] - 2026-12-31
+
+### Changed
+- `sandhata-code-review` 0.4.0 and `sandhata-review-before-push` 0.3.0: when no advanced model is available (its quota is used up, or the plan has none), a review falls back to the next tier down **and may approve**. Before, such a review was preliminary, and the approval had to wait. Any other review on a lower tier stays preliminary, and nobody approves their own code.
+- Every review now names the model that ran it, and a fallback also gives the reason. The reviewer agents for Claude and Copilot, the README and the [model policy](docs/model-policy.md#when-no-advanced-model-is-available) say the same.
+- The hardening checklist: an internal user ID in a log line is no longer a finding, unless its value is itself personal.
+
 ## [0.18.1] - 2026-12-31
 
 ### Fixed

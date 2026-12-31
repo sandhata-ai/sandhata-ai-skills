@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.3.9
+  version: 0.4.0
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -34,13 +34,25 @@ metadata:
 ## Model
 
 This skill's tier is **advanced** (`docs/model-policy.md` in the skills repo).
-- If you aren't running on an advanced model and your tool can hand work to an agent with a chosen model, give the whole review to the `sandhata-reviewer` agent, or another agent on an advanced model, and relay its result.
-- If you can't, do the review anyway, and **start the summary comment with the model you ran on**, for example `(Reviewed on a standard-tier model; re-run on an advanced model before merging.)`. Treat that review as preliminary: it may point out problems, but it never approves.
-- Size check: if the PR changes more than about **400 lines** (excluding lockfiles and generated files), say so in the summary and recommend splitting it. Review it anyway, but list which areas got the deepest attention.
+Settle who reviews **before you open the diff**, also when it's small:
+1. **You run on an advanced model:** review it yourself.
+2. **You run on a lower tier, and were told that no advanced model is available** (its quota is used up, or the plan has none): you are the fallback. Review it yourself, at high effort.
+3. **You run on a lower tier, and weren't told that:** hand the whole review to the `sandhata-reviewer` agent, or another agent on an advanced model, and relay its result.
+   - **It fails because the quota is used up or the plan has none:** don't wait. Try the other advanced model first, if you have it (Opus or Fable). If none is left, start the reviewer again on the next tier down, and tell it the reason. If you can't, you are the fallback.
+   - **Your tool can't start an agent on another model:** ask the user to start the review on an advanced model. If they say that none is available, you are the fallback. If you can't ask, or they want your review anyway, it's preliminary.
+
+A fallback review is a full review, and **it may approve**, whatever the change touches. Any other review on a lower tier is **preliminary**: it never approves. Cost and speed don't make it a fallback.
+
+**Never approve a change that you wrote, not even as the fallback.** A fresh session or subagent has to review it (`sandhata-review-before-push`). If there is none, report your findings as a self-check, without a verdict.
+
+**Name the model that ran the review**, in the last line of the summary (step 6). For a fallback, add the reason. If you can't tell which model you are, write `unknown model`, and treat it as a lower tier. In Claude Code, `/sandhata-code-review` normally switches that turn to Opus, whatever the session runs on.
+
+**Size check:** if the PR changes more than about **400 lines** (excluding lockfiles and generated files), say so in the summary and recommend splitting it. Review it anyway, but list which areas got the deepest attention.
 
 ## Steps
 
 ### 1. Establish scope and intent
+- **First settle who reviews** (see "Model"), before you open the diff.
 - Work out exactly what is under review: the PR (`gh pr view <n> --json title,body,baseRefName,headRefName,files`), the branch compared with its base, or the staged diff. Review the changed lines **and** the code they affect (callers, routes, config, migrations).
 - Read the PR description and the linked issue. Check that the change does what the issue asked, and nothing it shouldn't.
 - Read the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, definition of done). Where they're stricter than this skill, they apply too.
@@ -88,21 +100,23 @@ For each candidate finding, re-read the code around it (callers, guards, config)
 ### 5. Decide the verdict
 - **CHANGES REQUESTED** if there's any BLOCKER or MAJOR finding. That includes coverage below 100%, a secret, a forbidden file, failing tests or red CI.
 - **APPROVED** only when there are no BLOCKER or MAJOR findings. MINOR and NIT findings can still be posted inline with an approval.
-- **PRELIMINARY, not approved** when nothing blocks, but you couldn't open the hardening checklist. Say so in the summary, and don't record an approval.
+- **PRELIMINARY, not approved** when nothing blocks, but you couldn't open the hardening checklist, or you're on a lower tier and aren't the fallback (see "Model"). Say so in the summary, and don't record an approval.
 
 ### 6. Post the review
 Post **one** review. Its body is the short summary, and every finding is an inline comment. The exact `gh` commands and JSON are in `references/posting-to-github.md`.
 
-**Summary comment** (the review body, 2 to 4 lines, nothing else):
+**Summary comment** (the review body, 2 to 4 lines plus the model that ran the review, nothing else):
 
 ```
 ❌ Changes requested: hard-coded Stripe key in deploy/config.py, 3 uncovered changed lines
 (coverage 96.4% on changed lines, 81.2% total; standard is 100%), and an unauthenticated webhook.
 4 blockers, 2 majors, 1 minor. See inline comments.
+Reviewed by: Claude Opus
 ```
 ```
 ✅ Approved: tenant scoping, error handling and tests are sound; coverage 100% (changed and total);
 no secrets or env files. 2 minor suggestions inline.
+Reviewed by: Claude Sonnet (fallback: Opus quota used up)
 ```
 
 **Inline comment format** (one per finding, on the exact line):
@@ -120,7 +134,7 @@ Severity levels:
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 
-**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line, the model line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>`. The push is blocked until you do.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 

@@ -73,7 +73,7 @@ Upload the zip under the app's skills or capabilities settings. On Team and Ente
 ## Which model to use
 
 Sandhata's [model policy](docs/model-policy.md) applies to planning, design, review and coding alike:
-- **Advanced model** (Claude Opus or Fable, or the most capable OpenAI model) for **planning, design, every code review**, security analysis and complex or risky changes.
+- **Advanced model** (Claude Opus or Fable, or the most capable OpenAI model) for **planning, design, every code review**, security analysis and complex or risky changes. If its quota is used up, a review [falls back](docs/model-policy.md#when-no-advanced-model-is-available) to a lower tier, may still approve, and names the model that ran it.
 - **Standard model** (Claude Sonnet or equivalent) for well-specified, routine changes.
 - **No hard token caps.** Control cost with the right tier, effort level and PR size (roughly 400 changed lines or fewer). The policy gives typical sizes to calibrate against.
 
@@ -211,7 +211,7 @@ The full process is in [CONTRIBUTING.md](CONTRIBUTING.md), and the rules are in 
 - **Use the standard format only.** Don't add tool-specific features unless you also document a fallback, so the skill keeps working in all four tools.
 - **Every skill has an owning practice** recorded in its frontmatter `metadata.owner`.
 - **No agent pushes code on its own review.** A reviewer subagent on a different (preferably advanced) model reviews it first, and every finding is fixed (`sandhata-review-before-push`). The [recommended hooks](docs/hooks.md#the-review-gate) enforce this by blocking the push until the reviewer has approved.
-- **Every skill declares a model tier** (`metadata.model-tier`). Reviews and planning always use the advanced tier.
+- **Every skill declares a model tier** (`metadata.model-tier`). Reviews and planning use the advanced tier. A review falls back to a lower one only when no advanced model is available.
 
 ## Support
 
