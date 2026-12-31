@@ -380,11 +380,15 @@ def _clean(text: str, i: int = 0, nested: bool = False) -> tuple[str, int, list[
     return "".join(out), i, scripts
 
 
-# Wrappers that run the command after them, and those of their options that take a value.
 # Programs that run another one, with their options that take a value.
 WRAPPERS = {
+    "builtin": (),
     "command": (),
-    "env": ("-u", "-C", "-S", "-P", "--unset", "--chdir", "--split-string"),
+    "coproc": (),
+    "env": (
+        *("-a", "-u", "-C", "-S", "-P"),
+        *("--argv0", "--unset", "--chdir", "--split-string"),
+    ),
     "exec": ("-a",),
     "gtimeout": ("-k", "-s", "--kill-after", "--signal"),
     "nice": ("-n", "--adjustment"),
@@ -403,6 +407,10 @@ MOVE_OPTIONS = {
     "env": {"-C", "--chdir"},
     "sudo": {"-D", "-R", "-i", "--chdir", "--chroot", "--login"},
 }
+# Programs for which a word `cd` is only a name.
+STAYS = READERS | set(
+    "[ echo ls make mkdir printf rm rmdir test touch type which".split()
+)
 KEYWORDS = ("$", "!", "{", "if", "then", "elif", "else", "while", "until", "do")
 
 
@@ -414,10 +422,11 @@ def _options(first: str, toks: list[str]) -> tuple[list[str], bool]:
         if opt == "--":
             break
         name, has_value, value = opt.partition("=")
-        names = [name]
-        if not opt.startswith(
-            "--"
-        ):  # a group such as -iu, the last one maybe with its value
+        # A long option may be shortened, for example --chd for --chdir.
+        known = (*WRAPPERS[first], *MOVE_OPTIONS.get(first, ()))
+        names = [k for k in known if len(name) > 2 and k.startswith(name)][:1] or [name]
+        if not opt.startswith("--"):
+            # a group such as -iu, the last one maybe with its value
             names, value = [f"-{c}" for c in opt[1:]], ""
             for i, short in enumerate(names):
                 if short in WRAPPERS[first]:
@@ -447,9 +456,11 @@ def _unwrapped(toks: list[str]) -> tuple[list[str], bool]:
         first = os.path.basename(toks[0])
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[0]) or first in KEYWORDS:
             toks = toks[1:]
+        elif first == "function":  # `function f { … }`: it runs later, who knows where
+            toks, moved = toks[2:], True
         elif first in WRAPPERS:
             toks, moves = _options(first, toks[1:])
-            moved = moved or moves
+            moved = moved or moves or first == "coproc"  # it runs in a shell of its own
             if first.endswith("timeout"):
                 toks = toks[1:]
         else:
@@ -465,7 +476,7 @@ def _changes_dir(cmd: str, depth: int = 0) -> bool:
         toks, moved = _unwrapped(raw)
         prog = os.path.basename(toks[0]) if toks else ""
         # Any word, for forms such as `builtin cd` or `coproc cd`. `grep cd` only reads.
-        if moved or (prog not in READERS and MOVES & set(toks)):
+        if moved or (prog not in STAYS and MOVES & set(toks)):
             return True
         if _changes_dir(_inner_script(prog, toks[1:]), depth + 1):
             return True
@@ -656,6 +667,7 @@ def _inner_script(prog: str, args: list[str]) -> str:
     if prog == "eval":
         return " ".join(args)
     if prog == "trap":
+        args = args[1:] if args[:1] == ["--"] else args
         return args[0] if args else ""
     if prog in SHELLS:
         for i, arg in enumerate(args[:-1]):
@@ -819,6 +831,9 @@ def _scan(root: Path, mode: list[str]) -> str | None:
         _warn(
             "secret scan failed (git error); commit/push not scanned. CI will still scan."
         )
+    for line in out.stderr.splitlines():
+        if line.startswith("warning: too large"):
+            _warn(line[len("warning: ") :])
     return None
 
 
@@ -830,39 +845,75 @@ def _push_base(root: Path) -> str | None:
     return _default_branch(root)
 
 
-def _change_dir(prog: str, args: list[str], dirs: list[Path | None]) -> None:
-    """Apply `cd`, `pushd` or `popd` to a directory stack. None means: can't tell where."""
-    if prog == "popd" or args == ["-"]:
-        if len(dirs) > 1:
-            dirs.pop()
-        return
-    here = dirs[-1]
-    target = os.path.expanduser(args[-1] if args else "~")
-    if here is None and not os.path.isabs(target):
-        dirs.append(None)
-    elif "git rev-parse --show-toplevel" in target:
-        dirs.append(top_level(here) if here else None)
-    else:
-        path = (here or Path()) / target
-        dirs.append(path if path.is_dir() else None)
+class _Place:
+    """The directory a shell is in, the one before (`cd -`), and its `pushd` stack.
+
+    None means: can't tell where."""
+
+    def __init__(self, here: Path | None) -> None:
+        self.here = here
+        self.before: Path | None = None
+        self.stack: list[Path | None] = []
+
+    def copy(self) -> _Place:
+        new = _Place(self.here)
+        new.before, new.stack = self.before, list(self.stack)
+        return new
+
+    def move(self, to: Path | None) -> None:
+        self.before, self.here = self.here, to
+
+    def lose(self) -> None:
+        self.move(None)
+        self.stack = []
+
+    def change(self, prog: str, args: list[str]) -> None:
+        """Apply `cd`, `pushd` or `popd`."""
+        if (
+            prog == "popd"
+        ):  # without a pushd before it, it fails or uses an unknown stack
+            self.move(self.stack.pop() if self.stack and not args else None)
+        elif prog == "pushd" and (len(args) != 1 or args[0][0:1] in ("-", "+")):
+            self.lose()  # it swaps or turns the stack, or stays here with -n
+        else:
+            to = self._target(os.path.expanduser(args[-1] if args else "~"))
+            if prog == "pushd":
+                self.stack.append(self.here)
+            self.move(to)
+
+    def _target(self, target: str) -> Path | None:
+        if target == "-":
+            return self.before
+        if "git rev-parse --show-toplevel" in target:
+            return top_level(self.here) if self.here else None
+        if self.here is None and not os.path.isabs(target):
+            return None
+        path = (self.here or Path()) / target
+        return path if path.is_dir() else None
 
 
 def _commands(
     cmd: str, start: Path | None, depth: int = 0
 ) -> Iterator[tuple[str, list[str], Path | None]]:
     """(program, arguments, directory) of each simple command, following `cd` and `bash -c`."""
-    stacks: dict[tuple[int, ...], list[Path | None]] = {(): [start]}
-    for toks, _op, _in, shell in _parse(cmd):
+    places = {(): _Place(start)}
+    for raw, _op, _in, shell in _parse(cmd, unwrap=False):
         for i in range(1, len(shell) + 1):  # a subshell starts where its parent is
-            stacks.setdefault(shell[:i], list(stacks[shell[: i - 1]]))
-        dirs = stacks[shell]
-        prog, args = os.path.basename(toks[0]), toks[1:]
-        if prog in ("cd", "pushd", "popd"):
-            _change_dir(prog, args, dirs)
+            places.setdefault(shell[:i], places[shell[: i - 1]].copy())
+        place = places[shell]
+        toks, moved = _unwrapped(raw)
+        prog, args = os.path.basename(toks[0]) if toks else "", toks[1:]
+        if prog in MOVES and not moved:
+            place.change(prog, args)
+        elif prog in MOVES or (prog not in STAYS | {"git"} and MOVES & set(args)):
+            place.lose()  # a `cd` that this doesn't follow
+        here = None if moved else place.here
         script = _inner_script(prog, args)
         if script and depth < 3:
-            yield from _commands(script, dirs[-1], depth + 1)
-        yield prog, args, dirs[-1]
+            yield from _commands(script, here, depth + 1)
+            if prog in ("eval", "trap") and _changes_dir(script):
+                place.lose()  # these run in this shell, so what follows moves too
+        yield prog, args, here
 
 
 def _git_calls(cmd: str, start: Path) -> Iterator[tuple[str, list[str], Path | None]]:
@@ -1101,7 +1152,8 @@ def review_gate(cmd: str, start: Path) -> str | None:
         if root is None:
             return (
                 "can't tell which repository this pushes. Use `git -C <path> push` with the "
-                "path written out, without variables or --git-dir."
+                "path written out, without variables, --git-dir, `env -C` or `sudo -D`, "
+                "as a command of its own."
             )
         try:
             reason = _check_push(rest, root)

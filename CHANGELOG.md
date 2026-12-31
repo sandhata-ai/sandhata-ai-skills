@@ -2,6 +2,16 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.22.2] - 2026-12-31
+
+### Fixed
+- The review gate no longer checks the wrong repository after `env -C`, `sudo -D`, `builtin cd`, `eval 'cd …'` or a `popd` without `pushd`. It follows `builtin cd`; for the others it refuses the push and says how to write it.
+- The secret scan reads files that `.gitattributes` marks with `-diff`, such as lock files, and binary files, up to 20 MB and 10 seconds for each commit or push. It names what it skipped. A `textconv` setting or an added line that looks like a diff header no longer hides anything from it.
+- The guard sees the command behind `env -a name`, `builtin`, `coproc`, `trap --`, `function f { … }` and shortened options such as `env --chd`.
+
+### Changed
+- `sandhata-code-review` 0.4.5: the secret scan covers the files above.
+
 ## [0.22.1] - 2026-12-31
 
 ### Fixed
