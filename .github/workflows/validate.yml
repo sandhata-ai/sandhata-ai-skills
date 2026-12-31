@@ -28,3 +28,14 @@ jobs:
         run: |
           mkdir -p /tmp/target
           bash scripts/install.sh --tool all --scope project --target /tmp/target --dry-run
+
+  # The hook commands have to work, or do nothing, in PowerShell too.
+  hooks-on-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest -v tests.test_hooks.PortableCommandTests

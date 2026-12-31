@@ -33,6 +33,8 @@ USAGE = ROOT / "hooks" / "sandhata_usage.py"
 SCANNER = ROOT / "skills" / "sandhata-code-review" / "scripts" / "check_pr_hygiene.py"
 CONFIGS = ROOT / "configs" / "hooks"
 MARK = "sandhata_hooks.py"
+# Where the command in claude-settings.json looks for the script.
+PROJECT_FOLDER = "os.environ.get('CLAUDE_PROJECT_DIR','.')"
 NOTES_IGNORE = ".sandhata/session-notes.md"
 
 # tool -> (template, destination, merge style)
@@ -173,15 +175,9 @@ def install(target: Path, tools: list[str], dry_run: bool = False) -> list[str]:
 
 
 def _personal(template: dict) -> dict:
-    """The Claude Code hooks, run from the home folder. Without a readable script, nothing blocks."""
-    script = f"$HOME/.sandhata/hooks/{MARK}"
-    in_project = f'python3 "$CLAUDE_PROJECT_DIR/.sandhata/hooks/{MARK}"'
+    """The Claude Code hooks, run from the home folder instead of the project's."""
     text = json.dumps(template)
-    old, new = (
-        json.dumps(in_project)[1:-1],
-        f'[ ! -r "{script}" ] || python3 "{script}"',
-    )
-    text = text.replace(old, json.dumps(new)[1:-1])
+    text = text.replace(PROJECT_FOLDER, "os.path.expanduser('~')")
     return json.loads(text.replace("--tool claude", "--tool claude --user"))
 
 

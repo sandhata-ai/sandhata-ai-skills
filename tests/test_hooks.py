@@ -33,18 +33,25 @@ def run(
     tool: str = "claude",
     cwd: Path | None = None,
     path: str | None = None,
+    hook: Path = HOOK,
 ):
     env = {**os.environ, "SANDHATA_HOOKS_FORMAT": "1"}
     if path:
         env["PATH"] = path
     return subprocess.run(
-        [sys.executable, str(HOOK), cmd, "--tool", tool],
+        [sys.executable, str(hook), cmd, "--tool", tool],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
         cwd=cwd,
         env=env,
     )
+
+
+def denied(done: subprocess.CompletedProcess) -> bool:
+    """Whether the output is a decision to block, as Claude Code reads it."""
+    decision = json.loads(done.stdout or "{}").get("hookSpecificOutput", {})
+    return decision.get("permissionDecision") == "deny"
 
 
 def bash(command: str, cwd: str = ".") -> dict:
@@ -991,9 +998,9 @@ class InstallHooksTests(unittest.TestCase):
             ".cursor/hooks.json",
             ".github/hooks/sandhata.json",
         ):
-            self.assertIn(
-                ".sandhata/hooks/sandhata_hooks.py", (self.repo / rel).read_text()
-            )
+            text = (self.repo / rel).read_text()
+            self.assertIn("sandhata_hooks.py", text)
+            self.assertIn(".sandhata", text)
 
 
 @unittest.skipIf(os.name == "nt", "the command needs a POSIX shell")
@@ -1036,9 +1043,9 @@ class PersonalHooksTests(unittest.TestCase):
     def test_it_guards_a_repository_without_hooks(self) -> None:
         self.assertEqual(self.install("--user").returncode, 0)
         blocked = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
-        self.assertEqual(blocked.returncode, 2, blocked.stderr)
+        self.assertTrue(denied(blocked), blocked.stderr)
         allowed = self.fire("PreToolUse", bash("git status", str(self.repo)))
-        self.assertEqual(allowed.returncode, 0, allowed.stderr)
+        self.assertFalse(denied(allowed), allowed.stderr)
 
     def test_a_blocked_push_names_a_script_that_exists(self) -> None:
         self.install("--user")
@@ -1047,7 +1054,7 @@ class PersonalHooksTests(unittest.TestCase):
         git(self.repo, "commit", "-qm", "new")
         push = bash("git push -u origin HEAD", str(self.repo))
         blocked = self.fire("PreToolUse", push)
-        self.assertEqual(blocked.returncode, 2)
+        self.assertTrue(denied(blocked))
         script = self.home.resolve() / ".sandhata" / "hooks" / "sandhata_hooks.py"
         self.assertIn(f"python3 {script} approve", blocked.stderr)
         subprocess.run(
@@ -1056,7 +1063,7 @@ class PersonalHooksTests(unittest.TestCase):
             check=True,
             capture_output=True,
         )
-        self.assertEqual(self.fire("PreToolUse", push).returncode, 0)
+        self.assertFalse(denied(self.fire("PreToolUse", push)))
 
     def test_it_stands_back_where_the_project_has_the_same_hook(self) -> None:
         self.install("--user")
@@ -1064,14 +1071,14 @@ class PersonalHooksTests(unittest.TestCase):
         self.assertEqual(self.fire("SessionStart", {}).stdout, "")
         # Not the guard: the project's own may be older, or not loaded.
         done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
-        self.assertEqual(done.returncode, 2)
+        self.assertTrue(denied(done))
 
     def test_it_runs_in_the_home_folder(self) -> None:
         self.install("--user")
         self.repo = self.home
         self.assertIn("Sandhata standards", self.fire("SessionStart", {}).stdout)
         done = self.fire("PreToolUse", bash("git push --force", str(self.home)))
-        self.assertEqual(done.returncode, 2)
+        self.assertTrue(denied(done))
 
     def test_personal_hooks_in_project_settings_are_not_the_projects(self) -> None:
         self.install("--user")
@@ -1090,7 +1097,7 @@ class PersonalHooksTests(unittest.TestCase):
         # Settings that name a script that isn't there protect nothing.
         shutil.rmtree(self.repo / ".sandhata")
         done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
-        self.assertEqual(done.returncode, 2)
+        self.assertTrue(denied(done))
 
     def test_damaged_project_settings_do_not_turn_it_off(self) -> None:
         self.install("--user")
@@ -1098,7 +1105,7 @@ class PersonalHooksTests(unittest.TestCase):
         for text in ("{", "[]", '{"hooks": {"PreToolUse": [1]}}'):
             (self.repo / ".claude" / "settings.json").write_text(text)
             done = self.fire("PreToolUse", bash("git push --force", str(self.repo)))
-            self.assertEqual(done.returncode, 2, text)
+            self.assertTrue(denied(done), text)
 
     def test_an_unreadable_script_blocks_nothing(self) -> None:
         self.install("--user")
@@ -1211,6 +1218,215 @@ class PersonalHooksTests(unittest.TestCase):
             ["--tool", "claude"],
         ):
             self.assertEqual(self.install(*args).returncode, 2, args)
+
+
+class PortableCommandTests(unittest.TestCase):
+    """The commands in .claude/settings.json, in each shell that a tool may run them with."""
+
+    def setUp(self) -> None:
+        self.repo = make_repo()
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        install_hooks.install(self.repo, ["claude"])
+        data = json.loads((self.repo / ".claude" / "settings.json").read_text())
+        self.commands = {
+            event: groups[0]["hooks"][0]["command"]
+            for event, groups in data["hooks"].items()
+        }
+        shells = {"bash": ["-c"], "sh": ["-c"]} if os.name != "nt" else {}
+        shells |= {s: ["-NoProfile", "-Command"] for s in ("pwsh", "powershell")}
+        self.shells = [
+            [w, *args] for s, args in shells.items() if (w := shutil.which(s))
+        ]
+
+    def fire(self, shell: list[str], event: str, payload: dict, **env: str | None):
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.repo), **env}
+        return subprocess.run(
+            [*shell, self.commands[event]],
+            input=json.dumps(payload),
+            env={k: v for k, v in env.items() if v is not None},
+            cwd=self.repo.parent,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_the_guard_blocks_in_every_shell(self) -> None:
+        self.assertTrue(self.shells)
+        for shell in self.shells:
+            with self.subTest(shell=shell[0]):
+                push = bash("git push --force", str(self.repo))
+                done = self.fire(shell, "PreToolUse", push)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertTrue(denied(done), done.stderr)
+                fine = self.fire(shell, "PreToolUse", bash("ls", str(self.repo)))
+                self.assertEqual((fine.returncode, fine.stdout), (0, ""), fine.stderr)
+
+    def test_nothing_fails_when_the_hook_cannot_run(self) -> None:
+        """Copilot denies every call when a hook of this file fails."""
+        elsewhere = {"CLAUDE_PROJECT_DIR": None}
+        no_python = {"PATH": str(self.repo)}
+        for shell in self.shells:
+            for event in self.commands:
+                for env in (elsewhere, no_python):
+                    with self.subTest(shell=shell[0], event=event, env=env):
+                        done = self.fire(shell, event, bash("git push -f"), **env)
+                        self.assertEqual((done.returncode, done.stdout), (0, ""))
+
+    def test_it_steps_aside_for_copilot(self) -> None:
+        payload = {
+            **bash("git push --force", str(self.repo)),
+            "timestamp": "2026-12-31T10:00:00.000Z",
+        }
+        for shell in self.shells:
+            for event in self.commands:
+                done = self.fire(shell, event, payload, CLAUDECODE=None)
+                self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
+            # Claude Code sets this, so a new field can't switch the guard off there.
+            done = self.fire(shell, "PreToolUse", payload, CLAUDECODE="1")
+            self.assertTrue(denied(done), done.stderr)
+
+    def test_a_broken_guard_says_so(self) -> None:
+        script = self.repo / ".sandhata" / "hooks" / "sandhata_hooks.py"
+        text = script.read_text().replace(
+            "def guard(", "def guard(*_): 1 / 0\n\n\ndef _("
+        )
+        script.write_text(text)
+        for shell in self.shells:
+            done = self.fire(shell, "PreToolUse", bash("ls", str(self.repo)))
+            self.assertIn("didn't check this", json.loads(done.stdout)["systemMessage"])
+
+    def test_modules_of_the_project_are_not_loaded(self) -> None:
+        (self.repo / "json.py").write_text("raise SystemExit(3)")
+        for shell in self.shells:
+            push = bash("git push --force", str(self.repo))
+            done = self.fire(shell, "PreToolUse", push, PYTHONPATH=str(self.repo))
+            self.assertTrue(denied(done), done.stderr)
+
+
+class AllowedEnvFilesTests(unittest.TestCase):
+    """.sandhata/allowed-env-files: env files that a repository keeps on purpose."""
+
+    def setUp(self) -> None:
+        self.repo = make_repo()
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        self.config = self.repo / "deploy" / "config"
+        self.config.mkdir(parents=True)
+        for name in ("api.dev.env", "other.env"):
+            (self.config / name).write_text("LOG_LEVEL=info\n")
+        (self.repo / ".sandhata").mkdir()
+        self.list = self.repo / ".sandhata" / "allowed-env-files"
+        self.list.write_text(
+            "# no secrets here\ndeploy/config/api.dev.env  # dev\n*.pem\n"
+        )
+
+        tools = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tools, ignore_errors=True)
+        self.hook = Path(shutil.copy2(HOOK, tools))
+        shutil.copy2(install_hooks.SCANNER, tools)
+
+    def guard(self, payload: dict) -> subprocess.CompletedProcess:
+        return run("guard", payload, cwd=self.repo, hook=self.hook)
+
+    def commit_list(self) -> None:
+        """Commit the list and the files, and make that the remote's default branch."""
+        git(self.repo, "add", ".sandhata", "deploy")
+        git(self.repo, "commit", "-qm", "list")
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    def blocked(self, command: str, cwd: Path | None = None) -> bool:
+        done = self.guard(bash(command, str(cwd or self.repo)))
+        self.assertIn(done.returncode, (0, 2), done.stderr)
+        return done.returncode == 2
+
+    def test_a_listed_file_can_be_read_added_and_committed(self) -> None:
+        self.commit_list()
+        for command in (
+            "cat deploy/config/api.dev.env",
+            "grep LOG < deploy/config/api.dev.env",
+            "bash -c 'cat deploy/config/api.dev.env'",
+            "git add deploy/config/api.dev.env",
+            "git -C deploy add config/api.dev.env",
+        ):
+            self.assertFalse(self.blocked(command), command)
+        self.assertFalse(self.blocked("cat config/api.dev.env", self.repo / "deploy"))
+        path = str(self.config / "api.dev.env")
+        read = {"tool_name": "Read", "tool_input": {"file_path": path}}
+        self.assertEqual(self.guard(read).returncode, 0)
+        (self.config / "api.dev.env").write_text("LOG_LEVEL=debug\n")
+        git(self.repo, "add", "deploy/config/api.dev.env")
+        self.assertFalse(self.blocked("git commit -m x"))
+
+    def test_the_rest_stays_blocked(self) -> None:
+        self.commit_list()
+        (self.repo / ".env").write_text("A=1\n")
+        (self.repo / "key.pem").write_text("x")
+        (self.config / "link.env").symlink_to(self.repo / ".env")
+        self.list.write_text("deploy/config/link.env\n.env\n")
+        self.assertTrue(self.blocked("cat .env"), "the list isn't committed")
+        git(self.repo, "add", ".sandhata")
+        git(self.repo, "commit", "-qm", "an agent lists a file for itself")
+        self.assertTrue(self.blocked("cat .env"), "nobody has merged the list")
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertTrue(self.blocked("cat .env"), "the file isn't on that branch")
+        for name in ("deploy/config/other.env", "key.pem", "deploy/config/link.env"):
+            self.assertTrue(self.blocked(f"cat {name}"), name)
+        self.assertTrue(self.blocked("cat ../api.dev.env", self.config))
+        self.assertTrue(self.blocked("cat /nowhere/api.dev.env"))
+        (self.config / "other.env").write_text("A=2\n")
+        git(self.repo, "add", "deploy/config/other.env")
+        self.assertTrue(self.blocked("git commit -m x"))
+
+    def test_a_change_of_directory_ends_the_exception(self) -> None:
+        self.commit_list()
+        other = make_repo()
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        path = "deploy/config/api.dev.env"
+        for command in (
+            f"cd {other} && cat {path}",
+            f"cd {other} && git add {path}",
+            f"pushd {other}; cat {path}",
+            f"bash -c 'cd {other} && cat {path}'",
+            f"env -C {other} cat {path}",
+            f"git -C {other} add {path}",
+        ):
+            self.assertTrue(self.blocked(command), command)
+        self.assertFalse(self.blocked(f"cd {other} && cat {self.repo / path}"))
+
+    def test_an_unclear_path_never_switches_the_guard_off(self) -> None:
+        self.commit_list()
+        (self.repo / ".env").write_text("A=1\n")
+        (self.repo / "loop.env").symlink_to("loop.env")
+        other_case = Path(str(self.repo).swapcase())
+        for command in (
+            "cat loop.env .env",
+            f"cat {other_case}/.env; git push --force",
+            f"git -C {other_case} add .env",
+            "cat 'a\0b.env'; git push --force",
+        ):
+            self.assertTrue(self.blocked(command), command)
+        if other_case.is_dir():  # a file system that ignores case, as on macOS
+            self.assertTrue(self.blocked("cat .env", other_case))
+            path = other_case / "deploy" / "config" / "api.dev.env"
+            self.assertFalse(self.blocked(f"cat {path}"))
+
+    def test_the_block_message_names_the_list(self) -> None:
+        env = self.guard(bash("cat deploy/config/api.dev.env", str(self.repo)))
+        self.assertIn(".sandhata/allowed-env-files", env.stderr)
+        key = self.guard(bash("cat key.pem", str(self.repo)))
+        self.assertNotIn("allowed-env-files", key.stderr)
+
+    def test_a_secret_in_a_listed_file_is_found(self) -> None:
+        self.commit_list()
+        value = "a8Kd92hfLq" + "03Zx71Vb"
+        for line in (
+            f"API_KEY={value}",
+            f"export DB_PASSWORD={value} # x",
+            f'API_KEY={value[:4]}"{value[4:]}',
+        ):
+            (self.config / "api.dev.env").write_text(f"{line}\n")
+            git(self.repo, "add", "deploy/config/api.dev.env")
+            done = self.guard(bash("git commit -m x", str(self.repo)))
+            self.assertEqual(done.returncode, 2, line)
+            self.assertNotIn(value, done.stderr)
 
 
 if __name__ == "__main__":

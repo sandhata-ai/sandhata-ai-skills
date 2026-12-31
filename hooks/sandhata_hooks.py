@@ -25,7 +25,9 @@ Two more subcommands are run by an agent or a person, not by the tool:
   python3 sandhata_hooks.py usage-report [--days 30]
 
 Blocking uses exit code 2 with the reason on stderr, which all four tools treat as "deny".
-Cursor and Copilot also get their JSON decision on stdout. Hooks are guard rails, not a
+Claude Code, Cursor and Copilot also get their JSON decision on stdout. For Claude Code the config
+relies on that alone and always exits with 0: Copilot reads the same config and denies every call
+when a hook fails, for example where there is no `python3`. Hooks are guard rails, not a
 security boundary: CI (secret scan, tests, coverage) still decides. Standard library only.
 """
 
@@ -55,6 +57,10 @@ SECRET_FILE = re.compile(
     r"|\.npmrc|\.pypirc|credentials(\.json)?|[^/]*\.tfstate)$"
 )
 SECRET_FILE_OK = re.compile(r"\.(example|sample|template|dist)$|\.pub$")
+# Env files that a repository keeps on purpose (check_pr_hygiene.py has the same list).
+ALLOW_LIST = ".sandhata/allowed-env-files"
+MOVES = re.compile(r"\b(cd|pushd|popd|chdir)\b|\benv\b.*\s-\w*C")
+ENV_FILE = re.compile(r"(^|/)(\.env(\.[^/]*)?|[^/]*\.env)$")
 SHELL_TOOLS = {"bash", "shell", "run_shell_command", "terminal", "powershell", "exec"}
 READ_TOOLS = {"read", "view", "read_file", "readfile", "open_file", "cat", "grep"}
 EDIT_TOOLS = {
@@ -217,10 +223,13 @@ def deny(tool: str, reason: str) -> int:
                 {"permission": "deny", "user_message": msg, "agent_message": msg}
             )
         )
-    elif tool == "copilot":
-        print(
-            json.dumps({"permissionDecision": "deny", "permissionDecisionReason": msg})
-        )
+    elif tool in ("claude", "copilot"):
+        decision = {"permissionDecision": "deny", "permissionDecisionReason": msg}
+        if tool == "claude":
+            decision = {
+                "hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}
+            }
+        print(json.dumps(decision))
     print(msg, file=sys.stderr)
     return 2
 
@@ -228,12 +237,59 @@ def deny(tool: str, reason: str) -> int:
 # ---------------------------------------------------------------- guard rules
 
 
-def _is_secret(path: str) -> bool:
+def _is_secret(path: str, start: Path | None) -> bool:
+    """Start is the directory that a relative path starts from. None: can't tell."""
     return (
         not path.startswith("-")
         and bool(SECRET_FILE.search(path))
         and not SECRET_FILE_OK.search(path)
+        and not _allowed_env_file(path, start)
     )
+
+
+def _default_branch(root: Path) -> str | None:
+    """The remote's default branch, as last fetched."""
+    head = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    if head:
+        return head
+    for ref in ("origin/main", "origin/master"):
+        if _git(root, "rev-parse", "--verify", "--quiet", ref):
+            return ref
+    return None
+
+
+def _allowed_env_file(path: str, start: Path | None) -> bool:
+    """Whether the default branch has this env file and lists it in ALLOW_LIST.
+
+    Only that branch counts: there, a person has merged it, so an agent can't list a file for itself.
+    Whatever isn't clear means no.
+    """
+    path = os.path.expanduser(path)
+    if not ENV_FILE.search(path) or not (start or os.path.isabs(path)):
+        return False
+    try:
+        full = ((start or Path()) / path).resolve()  # also behind a symlink
+    except (OSError, RuntimeError, ValueError):
+        return False
+    prefix = _git(full.parent, "rev-parse", "--show-prefix")
+    ref = _default_branch(full.parent)
+    if prefix is None or ref is None:
+        return False
+    name = f"{prefix}{full.name}"
+    lines = (_git(full.parent, "show", f"{ref}:{ALLOW_LIST}") or "").splitlines()
+    return name in {line.split("#", 1)[0].strip() for line in lines} and (
+        _git(full.parent, "cat-file", "-e", f"{ref}:{name}") is not None
+    )
+
+
+def _read_reason(path: str) -> str:
+    hint = (
+        f" If this repository keeps it on purpose, without secrets, a person can list it in "
+        f"{ALLOW_LIST} on the default branch. For a listed file, use its path without `cd`."
+        if ENV_FILE.search(path)
+        else ""
+    )
+    return f"reading {path} would put secrets into the AI's context.{hint}"
 
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -559,19 +615,23 @@ def _push_targets(rest: list[str], root: Path) -> tuple[set[str], bool]:
     return targets, delete
 
 
-def check_command(cmd: str, root: Path, depth: int = 0) -> str | None:
+def check_command(
+    cmd: str, root: Path, depth: int = 0, start: Path | None = None
+) -> str | None:
     """Return a reason to block the command, or None."""
+    # The checks don't follow a change of directory, so a relative path can be anywhere then.
+    here = None if MOVES.search(cmd) else start
     segs = _segments(cmd)
     for i, (toks, op, stdin) in enumerate(segs):
         for path in stdin:
-            if _is_secret(path):
-                return f"reading {path} would put secrets into the AI's context."
+            if _is_secret(path, here):
+                return _read_reason(path)
         prog = os.path.basename(toks[0])
         args = toks[1:]
         # bash -c "..." and friends: check the inner command too
         script = _inner_script(prog, args)
         if script and depth < 3:
-            inner = check_command(script, root, depth + 1)
+            inner = check_command(script, root, depth + 1, here)
             if inner:
                 return inner
         if prog in ("curl", "wget") and op == "|" and i + 1 < len(segs):
@@ -601,8 +661,8 @@ def check_command(cmd: str, root: Path, depth: int = 0) -> str | None:
             if prog == "cp" and files:
                 files = files[:-1]  # only the sources are read
             for path in files:
-                if _is_secret(path):
-                    return f"reading {path} would put secrets into the AI's context."
+                if _is_secret(path, here):
+                    return _read_reason(path)
         if prog != "git":
             continue
         sub, rest, cdir = _git_parts(args)
@@ -640,7 +700,7 @@ def check_command(cmd: str, root: Path, depth: int = 0) -> str | None:
             if "-f" in rest or "--force" in rest:
                 return "git add -f overrides .gitignore, which is how secret files get committed."
             for path in rest:
-                if _is_secret(path):
+                if _is_secret(path, here / cdir if here and cdir else here):
                     return f"{path} looks like a secret file. Commit a .example template instead."
     return None
 
@@ -699,13 +759,7 @@ def _push_base(root: Path) -> str | None:
         base = _git(root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", ref)
         if base:
             return base
-    head = _git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-    if head:
-        return head
-    for cand in ("origin/main", "origin/master"):
-        if _git(root, "rev-parse", "--verify", "--quiet", cand):
-            return cand
-    return None
+    return _default_branch(root)
 
 
 def _change_dir(prog: str, args: list[str], dirs: list[Path | None]) -> None:
@@ -1103,7 +1157,7 @@ def guard(p: dict, tool: str) -> int:
     if cmd:
         start = start_dir(p)
         reason = (
-            check_command(cmd, top_level(start))
+            check_command(cmd, top_level(start), start=start)
             or self_approval(cmd, p, tool)
             or secret_scan(cmd, start)
             or review_gate(cmd, start)
@@ -1116,10 +1170,8 @@ def guard(p: dict, tool: str) -> int:
     )
     if is_read:
         for path in file_paths(p):
-            if _is_secret(path):
-                return deny(
-                    tool, f"reading {path} would put secrets into the AI's context."
-                )
+            if _is_secret(path, start_dir(p)):
+                return deny(tool, _read_reason(path))
     return allow(tool)
 
 
@@ -1245,6 +1297,7 @@ def context(p: dict, tool: str) -> int:
 
 def _usage_module() -> ModuleType:
     sys.dont_write_bytecode = True  # no __pycache__ in the user's repository
+    sys.path.insert(0, str(HERE))  # `python3 -I` leaves it out
     import sandhata_usage
 
     return sandhata_usage
@@ -1284,6 +1337,11 @@ def usage_report(days: int) -> int:
 # ---------------------------------------------------------------- personal hooks
 
 
+def _is_copilot(p: dict) -> bool:
+    """Copilot also runs the hooks in Claude Code's settings. It sends a time, Claude Code doesn't."""
+    return "timestamp" in p and "CLAUDECODE" not in os.environ
+
+
 def _project_runs(command: str, p: dict) -> bool:
     """Whether the project's own Claude Code settings run this subcommand with its own script."""
     project = os.environ.get("CLAUDE_PROJECT_DIR")
@@ -1291,7 +1349,7 @@ def _project_runs(command: str, p: dict) -> bool:
     script = root / ".sandhata" / "hooks" / MARK
     if not script.is_file() or script.samefile(__file__):
         return False  # in the home folder, the "project's" script is this one
-    ours = re.compile(rf"{re.escape(MARK)}[\"']? {command}\b")
+    ours = re.compile(rf"{re.escape(MARK)}.* {command} --tool\b")
     for name in ("settings.json", "settings.local.json"):
         try:
             data = json.loads((root / ".claude" / name).read_text(encoding="utf-8"))
@@ -1336,13 +1394,25 @@ def main(argv: list[str] | None = None) -> int:
     if not a.tool:
         ap.error("--tool is required")
     payload = load_payload()
+    if a.tool == "claude" and _is_copilot(payload):
+        return 0  # Copilot has its own config, .github/hooks/sandhata.json
     if a.user:
         # The guard always runs: the project's may be older, or not loaded in this session.
         if a.command != "guard" and _project_runs(a.command, payload):
             return 0
         payload["personal"] = True
     handlers = {"context": context, "guard": guard, "format": fmt, "usage": usage}
-    return handlers[a.command](payload, a.tool)
+    try:
+        return handlers[a.command](payload, a.tool)
+    except Exception as exc:
+        if (a.command, a.tool) != ("guard", "claude"):
+            raise
+        # The config ends in `exit 0`, so without this nobody would see that the guard is broken.
+        text = f"{type(exc).__name__}: {exc}"
+        print(
+            json.dumps({"systemMessage": f"Sandhata guard didn't check this: {text}"})
+        )
+        return 1
 
 
 if __name__ == "__main__":
