@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.18.1] - 2026-12-31
+
+### Fixed
+- `sandhata-code-review` 0.3.9: reviews of small changes often skipped the hardening checklist, so Sandhata's own rules had no effect there. Every review now opens the checklist together with the diff, and a short table in `SKILL.md` maps each kind of change to the sections to check. A review that can't open the checklist says so and doesn't approve.
+
 ## [0.18.0] - 2026-12-31
 
 ### Added
