@@ -2,6 +2,15 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.17.0] - 2026-12-31
+
+### Added
+- `sandhata-api-design` 0.1.0 (optional, advanced tier, draft): HTTP APIs and webhooks. It covers errors, paging, values, what breaks clients and how to retire something, requests that are safe to repeat, receiving and sending webhooks, calling other companies' APIs, and finding out why something happened twice or an event is missing. Templates for FastAPI and Postgres: one error shape, idempotency keys, cursors, a webhook inbox, and an outbox that signs, retries and refuses private addresses, all with tests. A CI check compares the OpenAPI file with the main branch, using oasdiff. The sources are listed in `references/sources.md`. All the text is original.
+
+### Changed
+- `sandhata-code-review` 0.3.7: the hardening checklist has three new items, for payments or orders that can happen twice, changes that break clients, and lists without a maximum.
+- `sandhata-solution-design` 0.1.1, `sandhata-test-automation` 0.1.2 and `sandhata-access-control` 0.1.2 point to the new skill.
+
 ## [0.16.0] - 2026-12-30
 
 ### Added

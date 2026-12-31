@@ -1,0 +1,56 @@
+# Check the API contract on pull requests that can change it. Copy to .github/workflows/.
+# The committed openapi.json is the contract: reviewers see its changes, and this compares it with main.
+# To make it a required check, first take out `paths`: a workflow that doesn't start leaves a required
+# check pending for ever. sandhata-ci-efficiency shows how to skip the job instead.
+name: API contract
+
+on:
+  pull_request:
+    paths: # ADAPT: everything that can change the contract, and nothing else
+      - "app/**"
+      - "openapi.json"
+      - "api-check.json"
+      - "requirements*.txt"
+      - "scripts/check_api.py"
+      - ".github/workflows/api.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      OASDIFF_VERSION: 1.46.0
+      OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the check reads the contract on the base branch
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # ADAPT
+          cache: pip
+      - run: pip install -r requirements.txt # ADAPT
+      - name: The committed contract matches the code
+        run: | # ADAPT: the import. Run the same command, with > openapi.json, to update the file
+          python -c 'import json; from app.main import app; print(json.dumps(app.openapi(), indent=2))' > "$RUNNER_TEMP/now.json"
+          diff openapi.json "$RUNNER_TEMP/now.json"
+      - name: Install oasdiff
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/oasdiff.tar.gz" \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP/bin" oasdiff
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: House rules, and nothing that breaks clients
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: python scripts/check_api.py openapi.json --base "$BASE"

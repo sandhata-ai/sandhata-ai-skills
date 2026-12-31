@@ -114,6 +114,7 @@ sandhata-ai-skills/
 │   ├── sandhata-go/             #   the same shape for Go
 │   ├── sandhata-rust/           #   the same shape for Rust
 │   ├── sandhata-typescript/     #   the same shape for TypeScript, Node, React and Next.js
+│   ├── sandhata-api-design/     #   FastAPI and Postgres templates for APIs and webhooks, contract check
 │   ├── sandhata-access-control/ #   Postgres row-level security and FastAPI access checks in assets/
 │   ├── sandhata-db-migrations/ #    Alembic templates, CI check, backfill and tests in assets/
 │   ├── sandhata-cloud-deploy/   #   Terraform modules, plan check, deploy script and workflows in assets/
@@ -170,6 +171,7 @@ sandhata-ai-skills/
 | [`sandhata-go`](skills/sandhata-go/SKILL.md) | Go | AI Practice | Sandhata Go standard: toolchain (gofmt, golangci-lint), modern Go, errors, slog, config, concurrency, testing with the race detector, supply chain. Draft. |
 | [`sandhata-rust`](skills/sandhata-rust/SKILL.md) | Rust | AI Practice | Sandhata Rust standard: toolchain (clippy, cargo-deny), types and ownership, errors, tracing, config, async, no `unsafe` by default, testing, supply chain. Draft. |
 | [`sandhata-typescript`](skills/sandhata-typescript/SKILL.md) | TypeScript, Node, React, Next.js | AI Practice | Sandhata TypeScript standard: toolchain (typescript-eslint, Vitest), strict types, schemas at every boundary, errors, pino, config, async, React and server actions, testing, npm supply chain. Draft. |
+| [`sandhata-api-design`](skills/sandhata-api-design/SKILL.md) | HTTP APIs and webhooks | AI Practice | Contracts that clients can rely on, and calls that are safe to repeat: errors, paging, changing or retiring an endpoint, idempotency keys, webhooks in both directions, calling other APIs. FastAPI and Postgres templates with tests, and a CI check that finds changes that break clients. Advanced tier. Draft. |
 | [`sandhata-access-control`](skills/sandhata-access-control/SKILL.md) | Tenancy, roles, sessions | AI Practice | Who may see or change what, in which tenant, and how to prove it: one shared check, row-level security in Postgres with a CI check for gaps, sessions and API keys, staff access, FastAPI templates and tests for every route. Advanced tier. Draft. |
 | [`sandhata-db-migrations`](skills/sandhata-db-migrations/SKILL.md) | Database schema and data changes | AI Practice | Change a live database without blocking it or breaking the release that's still running: expand and contract, safe Postgres operations, backfills, undoing. Alembic templates, a CI check for unsafe migrations, and tests that run each one up, down and up again. Advanced tier. Draft. |
 | [`sandhata-cloud-deploy`](skills/sandhata-cloud-deploy/SKILL.md) | Terraform and Cloud Run | AI Practice | Infrastructure and deployment: safe plans and state, separate environments, CI sign-in without keys, approvals that hold, traffic moved in steps, rollback and restore. Terraform modules, a check for dangerous plans, a deploy script that goes back by itself, and GitHub workflows. Advanced tier. Draft. |

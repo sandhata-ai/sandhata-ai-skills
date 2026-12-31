@@ -41,7 +41,7 @@ API_TEST_TOKEN=<token of a test user> uvx schemathesis@4.36.5 run http://127.0.0
 
 ## Contracts between services
 - **One repo, or one team that deploys both together:** generate the client's types from the OpenAPI schema, fail CI when the committed schema is out of date, and stop there.
-- **Separate teams or releases:** compare the new schema with the released one, and block breaking changes: a removed field, a new required input, a narrower type.
+- **Separate teams or releases:** compare the new schema with the released one, and block breaking changes: a removed field, a new required input, a narrower type. `sandhata-api-design` has a check for CI that does this.
 - **Many consumers with different needs:** consumer-driven contracts, such as Pact. It's only worth running its broker if both sides keep to it.
 - A hand-written mock of another service goes out of date unnoticed. Check it against the real schema or a recorded response.
 

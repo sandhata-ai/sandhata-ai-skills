@@ -8,14 +8,15 @@ description: >-
   Mermaid diagrams. Use when the user asks to write, structure or review a
   solution design, architecture document, technical design, ADR, API design or
   integration design, or asks "how should we build X?" at a design level. Not
-  for writing implementation code, for code or PR review (use
+  for adding or changing an endpoint or webhook (use sandhata-api-design), for
+  writing implementation code, for code or PR review (use
   sandhata-code-review), or for breaking work into tasks (use
   sandhata-delivery-planning).
 model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.1.0
+  version: 0.1.1
   status: draft
   model-tier: advanced
   adoption: mandatory

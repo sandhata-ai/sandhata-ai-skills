@@ -29,6 +29,7 @@ Every skill declares its tier in `metadata.model-tier`:
 | `sandhata-review-before-push` | adaptive | The author runs at its own tier. The reviewer subagent runs on the advanced tier. |
 | `sandhata-delivery-planning` | advanced | Pins `model: opus`. Delegates to the `sandhata-planner` agent (read-only: enforced in Claude Code, by instruction in Copilot) when not on an advanced model. |
 | `sandhata-solution-design` | advanced | Pins `model: opus`. Same delegation as planning. |
+| `sandhata-api-design` | advanced | Pins `model: opus`. A mistake charges a customer twice, or breaks clients that we can't update. A lower tier only for one new optional field. |
 | `sandhata-access-control` | advanced | Pins `model: opus`. A mistake shows one customer another customer's data. A lower tier only for one more route on the existing check. |
 | `sandhata-db-migrations` | advanced | Pins `model: opus`. A mistake blocks a live database or loses data, and can't always be undone. A lower tier only for one new nullable column. |
 | `sandhata-cloud-deploy` | advanced | Pins `model: opus`. A mistake deletes data, opens a system to the internet or takes production down. A lower tier only for one plain setting of one service. |

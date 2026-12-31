@@ -58,7 +58,7 @@ Test it with a token that's expired, has no `exp`, is signed with another key, u
 
 - **WebSocket:** check before accepting. For our own pages, the session cookie plus an `Origin` check. Elsewhere, a token from an authenticated request: single use, about a minute, for one channel and one resource. Avoid tokens in the URL, which ends up in logs. If a browser or provider leaves no choice, use only such a single-use token.
 - Check again while it's open: close it when the session ends, the key is revoked or the tenant is suspended.
-- **Webhooks in:** verify the provider's signature over the raw body, in constant time, before parsing. Refuse old timestamps, and remember event IDs so that a replay does nothing. Find the tenant from *our* record of the external ID, not from the payload.
+- **Webhooks in:** verify the provider's signature over the raw body, in constant time, before parsing. Refuse old timestamps, and remember event IDs so that a replay does nothing. Find the tenant from *our* record of the external ID, not from the payload. `sandhata-api-design` has a template for receiving and sending them.
 - **Between services:** a workload identity or a signed token with an audience. "Only reachable on the internal network" isn't a check. If one service acts for a user, pass the user on and check again.
 
 ## Sign-in, reset and MFA
