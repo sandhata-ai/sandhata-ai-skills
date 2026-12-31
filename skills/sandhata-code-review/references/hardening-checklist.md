@@ -46,6 +46,10 @@ The full rules, fixes and templates are in `sandhata-access-control`.
 - [BLOCKER] Card data spoken, typed, stored or logged. Payments go by link only.
 
 ## 7. Reliability and performance
+(For an endpoint, a webhook or a call to another company's API, use `sandhata-api-design` as well.)
+- [BLOCKER] A payment, order or message to a customer that **happens twice when the request or event is repeated**: no idempotency key, unique constraint or stored event ID, or one that's checked in a separate transaction.
+- [BLOCKER] A change that breaks clients of a released API (a field removed, renamed or retyped, a new required input) without the PR saying who uses it and why it's safe.
+- [MAJOR] A list endpoint without a maximum page size.
 - [MAJOR] An outbound HTTP or provider call **without a timeout**, or without retry and backoff on 429 or 5xx, where appropriate.
 - [BLOCKER] **Blocking calls on the async event loop** in latency-critical paths (live calls): token refreshes, DB queries, sync HTTP. Use async clients or `asyncio.to_thread`, and cache credentials.
 - [MAJOR] Per-request or per-call state added to module-level dicts that is **never freed** on every path (for example only cleaned up in one provider's callback). Use a per-call object cleared on close, with a size or TTL limit.

@@ -54,7 +54,8 @@ migrate, contract). Volumes and growth.
 ## 9. Interfaces and contracts
 - **APIs:** an OpenAPI or AsyncAPI fragment for each new or changed endpoint or event:
   request, response, the error model, auth, idempotency keys, pagination, rate limits,
-  and versioning and deprecation for changes to existing contracts.
+  and versioning and deprecation for changes to existing contracts. The rules are in
+  `sandhata-api-design`.
 - **Integrations:** for each external system, the direction, payload, frequency and SLA,
   sync or async, retries and ordering, dead-letter handling, and who owns the contract.
 
