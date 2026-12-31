@@ -42,8 +42,8 @@ Inline comments must target lines that are **in the diff** (added or context lin
 
 `event` is one of:
 - `REQUEST_CHANGES`: any BLOCKER or MAJOR finding
-- `APPROVE`: no BLOCKER or MAJOR findings
-- `COMMENT`: use this when you can't approve or request changes, for example when reviewing your own PR (GitHub refuses both on your own PR). The summary still starts with ✅ Approved or ❌ Changes requested.
+- `APPROVE`: the verdict is APPROVED (step 5 of the skill)
+- `COMMENT`: use this when you can't approve or request changes, for example when reviewing your own PR (GitHub refuses both on your own PR). The summary still starts with ✅ Approved or ❌ Changes requested. Also use it for a preliminary review, whose summary starts with ⚠️ Preliminary, not approved.
 
 ### 3. Post it
 
