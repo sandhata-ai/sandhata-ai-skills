@@ -35,7 +35,8 @@ Start from `assets/pyproject.toml` and adjust the name, version, `requires-pytho
      Never edit `requirements.txt` by hand.
 3. Add `tests/` (unit tests, no I/O) and `tests/integration/` (gated by an environment variable, see testing.md).
 4. Add `.env.example` with a safe local default for every variable.
-5. In the container, run as an unprivileged user (for example uid 10001) with the application files owned by root. Write only to `/tmp` or a directory you `chown` explicitly.
+5. If it serves an HTTP API, generate and commit its `openapi.json`, and check it in CI: `openapi-setup.md` in `sandhata-api-design` has the steps.
+6. In the container, run as an unprivileged user (for example uid 10001) with the application files owned by root. Write only to `/tmp` or a directory you `chown` explicitly.
 
 ## Makefile targets (recommended names)
 

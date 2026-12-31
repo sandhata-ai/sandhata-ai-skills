@@ -2,6 +2,16 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.18.0] - 2026-12-31
+
+### Added
+- `sandhata-api-design` 0.2.0: every repository that serves an HTTP API keeps an `openapi.json`, generated from its code. `references/openapi-setup.md` explains the setup, what generated files get wrong, and how to start in an existing service. Tested samples for TypeScript (Fastify), Go (huma) and Rust (axum) in `assets/openapi/`.
+
+### Changed
+- `sandhata-code-review` 0.3.8: a PR that changes what clients of an API see also updates the OpenAPI file. An existing service without one gets a follow-up task, not a blocked PR.
+- `sandhata-python` 0.4.5, `sandhata-typescript` 0.1.2, `sandhata-go` 0.1.2 and `sandhata-rust` 0.1.2: setting up a new service includes the OpenAPI file. The TypeScript `prettierignore` leaves it out of formatting.
+- The README recommends `sandhata-api-design` for every repo with an API.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added

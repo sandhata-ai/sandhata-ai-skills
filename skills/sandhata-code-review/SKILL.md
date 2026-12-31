@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.3.7
+  version: 0.3.8
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -61,6 +61,10 @@ python3 scripts/coverage_gate.py --report coverage.json --base origin/<base-bran
 - If the tests fail, that's a BLOCKER. Report the failing test names.
 - If you can't run coverage (no test setup, or no tool access), **say so in the summary and flag it**. Never assume coverage is fine.
 - Also check CI status (`gh pr checks <n>`). A red required check is a BLOCKER.
+- **The API contract.** Does the change alter what a client of an HTTP API sees: a path, method, parameter, body, answer, status code or sign-in? A fix inside a handler doesn't. Then exactly one of these applies:
+  - The service has an OpenAPI file (`openapi.json` or similar), and it isn't updated: MAJOR. Generate it if you can: no difference means no finding.
+  - The PR creates a new API service without such a file: MAJOR.
+  - The service was there before, and has no such file: one MINOR on the endpoint's line that suggests a follow-up task. It doesn't hold up the PR.
 
 ### 3. Adversarial pass
 Go through `references/hardening-checklist.md` area by area for every changed file. Skip an area only when the diff clearly can't touch it. For each area, ask how you would break this change, then try to.

@@ -1,0 +1,27 @@
+[package]
+name = "billing"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "openapi"
+path = "src/openapi.rs"
+
+[dependencies]
+axum = { version = "0.8.9", features = ["macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tower-http = { version = "0.6", features = ["catch-panic"] }
+tracing = "0.1"
+utoipa = { version = "6.0.0", features = ["axum_extras", "uuid"] }
+utoipa-axum = "0.3.0"
+uuid = { version = "1", features = ["serde", "v4"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }

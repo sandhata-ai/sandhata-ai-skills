@@ -40,6 +40,7 @@ cp <skill>/assets/Makefile Makefile
 3. Add `.env.example` with a safe local default for every variable.
 4. For a container, start from `assets/Dockerfile` and use the pipeline in `sandhata-docker-build`.
 5. For CI, use the template in `sandhata-ci-efficiency` and replace its Python steps with `make lint coverage audit`. `coverage` already runs the unit tests, so CI doesn't need `test` as well.
+6. If it serves an HTTP API, generate and commit its `openapi.json`, and check it in CI: `openapi-setup.md` in `sandhata-api-design` has the steps.
 
 ## Makefile targets
 

@@ -34,6 +34,7 @@ cargo new --lib my-service
 4. Add `.env.example` with a safe local default for every variable.
 5. For a container, start from `assets/Dockerfile` and use the pipeline in `sandhata-docker-build`.
 6. For CI, use the template in `sandhata-ci-efficiency` and replace its Python steps with `make lint coverage audit` and `cargo test --doc --workspace --all-features --locked`. `coverage` already runs the other tests, so CI doesn't need `test` as well. Cache `~/.cargo/registry` and `target/`, keyed on `Cargo.lock` and the toolchain: Rust builds are slow enough for this to matter.
+7. If it serves an HTTP API, generate and commit its `openapi.json`, and check it in CI: `openapi-setup.md` in `sandhata-api-design` has the steps.
 
 ## Makefile targets
 

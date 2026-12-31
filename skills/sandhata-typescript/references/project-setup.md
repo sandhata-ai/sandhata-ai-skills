@@ -27,6 +27,7 @@ npm install
 3. Add `.env.example` with a safe local default for every variable, and put `.env`, `dist/`, `coverage/` and `node_modules/` in `.gitignore`.
 4. For a container, start from `assets/Dockerfile` and use the pipeline in `sandhata-docker-build`. In its `.dockerignore`, allow `package.json`, `package-lock.json`, `.npmrc`, `tsconfig*.json` and `src/`.
 5. For CI, use the template in `sandhata-ci-efficiency` with these steps: `npm ci`, `npm run lint`, `npm run coverage`, `npm run audit`. `coverage` already runs the unit tests.
+6. If it serves an HTTP API, generate and commit its `openapi.json`, and check it in CI: `openapi-setup.md` in `sandhata-api-design` has the steps.
 
 For Next.js or Vite, create the app with its own generator, then add the "Beyond strict" options, the ESLint rules, `.npmrc` and the scripts below. Change `include` in `vitest.config.ts` to your folders (`app/`, `features/`, …). If it matches nothing, coverage passes without measuring anything.
 
