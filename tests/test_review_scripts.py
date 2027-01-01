@@ -5,6 +5,7 @@ Fake secrets are assembled at runtime so this file never contains one itself.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -203,6 +204,7 @@ class HygieneTests(unittest.TestCase):
             "(limits: 20 MB of new and 60 MB of old content, 10 seconds): big.bin",
             done.stderr,
         )
+        self.assertEqual(done.stderr.count("warning:"), 1)
 
     def git_calls(self) -> int:
         """Scan the staged files, find the key in z.py, and count the git processes."""
@@ -310,6 +312,15 @@ class HygieneTests(unittest.TestCase):
         _, findings = self.repo.hygiene("--staged")
         self.assertEqual([f["path"] for f in findings], ["l.py"])
 
+    def test_a_hidden_link_that_becomes_a_file_with_the_same_content(self) -> None:
+        self.repo.write(".gitattributes", "*.bin -diff\n")
+        run(["git", "add", "-A"], self.repo.path)
+        self.stage(b"a.bin", STRIPE.encode(), mode=b"120000")
+        run(["git", "commit", "-q", "-m", "link"], self.repo.path)
+        self.stage(b"a.bin", STRIPE.encode())
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([f["path"] for f in findings], ["a.bin"])
+
     def test_an_empty_context_line_counts(self) -> None:
         self.repo.write("a.py", "a\n\nb\n")
         self.repo.commit("old")
@@ -339,6 +350,112 @@ class HygieneTests(unittest.TestCase):
         for mode in ("--staged", "--all"):
             _, findings = self.repo.hygiene(mode)
             self.assertEqual({f["path"] for f in findings}, found, mode)
+
+    def stage(self, name: bytes, content: bytes, mode: bytes = b"100644") -> None:
+        """Put a file in the index only: not every system can have every name on disk."""
+        git = ["git", "-C", str(self.repo.path)]
+        done = subprocess.run(
+            [*git, "hash-object", "-w", "--stdin"],
+            input=content,
+            capture_output=True,
+            check=True,
+        )
+        entry = mode + b" " + done.stdout.strip() + b"\t" + name + b"\0"
+        subprocess.run(
+            [*git, "update-index", "-z", "--index-info"], input=entry, check=True
+        )
+
+    def test_names_that_are_not_utf8(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.stage(b"caf\xe9.bin", b"\0\n" + key)
+        self.stage(b"caf\xe8.txt", key)
+        self.stage(b"\xff/.env", b"A=1\n")
+        self.stage("cafe\u0301.bin".encode(), b"\0\n" + key)  # e + accent
+        done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
+        found = {f["path"] for f in json.loads(done.stdout)}
+        expected = {"caf\\xe9.bin", "caf\\xe8.txt", "\\xff/.env", "cafe\u0301.bin"}
+        if os.name == "nt":  # git can't be given this name there
+            expected.remove("caf\\xe9.bin")
+            self.assertIn("find the name on this system): caf\\xe9.bin\n", done.stderr)
+        else:
+            self.assertEqual(done.stderr, "")
+        self.assertEqual(found, expected)
+
+    def test_all_mode_with_a_name_that_is_not_utf8(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.stage(b"caf\xe9.txt", key)
+        self.repo.write("z.py", key.decode())
+        run(["git", "add", "z.py"], self.repo.path)
+        expected = {"z.py"}
+        try:
+            (self.repo.path / os.fsdecode(b"caf\xe9.txt")).write_bytes(key)
+            expected.add("caf\\xe9.txt")
+        except (OSError, UnicodeError):
+            pass  # a Mac and Windows can't have this name on disk
+        _, findings = self.repo.hygiene("--all")
+        self.assertEqual({f["path"] for f in findings}, expected)
+
+    def test_all_mode_skips_only_a_name_that_the_system_cannot_have(self) -> None:
+        code = """if True:
+            import io, runpy, sys
+            lines = runpy.run_path(sys.argv[1])["_all_lines"]
+            def fake(name, **_options):
+                if name in (b"ok", "ok"):
+                    return io.StringIO("x")
+                raise OSError(int(name), "no")
+            lines.__globals__["open"] = fake
+            print(list(lines(sys.argv[2:])))"""
+        cmd = [sys.executable, "-c", code, str(HYGIENE)]
+        done = run([*cmd, str(errno.EILSEQ), str(errno.EINVAL), "ok"], self.repo.path)
+        self.assertEqual(done.stdout.strip(), "[('ok', 1, 'x')]", done.stderr)
+        done = run([*cmd, str(errno.EACCES), "ok"], self.repo.path)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("PermissionError", done.stderr)
+
+    def test_an_allowed_env_file_in_a_folder_that_is_not_utf8(self) -> None:
+        self.stage(b".sandhata/allowed-env-files", b"\xff/.env\n")
+        run(["git", "commit", "-q", "-m", "allow"], self.repo.path)
+        self.stage(b"\xff/.env", b"A=1\n")
+        self.stage(b"\xfe/.env", b"A=1\n")
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([f["path"] for f in findings], ["\\xfe/.env"])
+
+    def test_a_git_error_stops_the_scan(self) -> None:
+        done = run([sys.executable, str(HYGIENE), "--base", "nowhere"], self.repo.path)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("nowhere...HEAD", done.stderr)
+        self.assertIn("failed: fatal:", done.stderr)
+
+    def test_a_file_that_git_does_not_find_is_named(self) -> None:
+        code = "import runpy, sys; "
+        code += "m = runpy.run_path(sys.argv[1])['hidden_lines']; "
+        code += "m.__globals__['_diff'] = lambda *a, **k: ''; "
+        code += "print(list(m(['--cached'])))"
+        self.repo.write(".gitattributes", "*.png -diff\n")
+        self.stage(b"a.png", b"\0\n")
+        self.stage(b"empty.png", b"")
+        done = run([sys.executable, "-c", code, str(HYGIENE)], self.repo.path)
+        self.assertEqual(done.stdout.strip(), "[]")
+        self.assertEqual(
+            done.stderr.strip(),
+            "warning: not fully scanned for secrets "
+            "(git can't find the name on this system): a.png",
+        )
+
+    def test_hidden_files_without_new_content_give_no_warning(self) -> None:
+        self.repo.write(".gitattributes", "*.bin -diff\n")
+        for name in ("empty.bin", "mode.bin", "old.bin"):
+            (self.repo.path / name).write_bytes(b"\0\n" * 99)
+        self.repo.commit("old")
+        (self.repo.path / "new-empty.bin").write_bytes(b"")
+        for name, value in (("renames", "copies"), ("noprefix", "true")):
+            run(["git", "config", f"diff.{name}", value], self.repo.path)
+        (self.repo.path / "empty.bin").write_bytes(b"")
+        (self.repo.path / "old.bin").rename(self.repo.path / "new.bin")
+        run(["git", "add", "-A"], self.repo.path)
+        run(["git", "update-index", "--chmod=+x", "mode.bin"], self.repo.path)
+        done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
 
     def test_staged_mode(self) -> None:
         self.repo.write(".env.local", "A=1\n")

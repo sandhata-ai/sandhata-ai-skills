@@ -20,6 +20,7 @@ is committed. The contents are still scanned, also values without quotes. Keys c
 from __future__ import annotations
 
 import argparse
+import errno
 import fnmatch
 import itertools
 import json
@@ -177,17 +178,32 @@ class OutOfTime(Exception):
         self.path = path
 
 
+def native(text: str) -> str | bytes:
+    """A name from git() as the system wants it. It may not be valid UTF-8, except on Windows."""
+    return text if os.name == "nt" else text.encode("utf-8", errors="surrogateescape")
+
+
+def readable(text: str) -> str:
+    """For messages: a byte that isn't UTF-8 is shown as `\\xe9`."""
+    raw = text.encode("utf-8", errors="surrogateescape")
+    return raw.decode("utf-8", errors="backslashreplace")
+
+
 def git(*args: str, data: str = "") -> str:
-    """Output of a git command, with its line breaks as they are."""
+    """Output of a git command, with its line breaks as they are. Bytes that aren't UTF-8 are kept
+    (surrogateescape), so that a name from git still names the same file."""
     try:
         out = subprocess.run(
-            ["git", *args], check=True, capture_output=True, input=data.encode()
+            ["git", *map(native, args)],
+            check=True,
+            capture_output=True,
+            input=data.encode(),
         ).stdout
     except subprocess.CalledProcessError as exc:
         error = exc.stderr.decode("utf-8", errors="replace").strip()
         sys.stderr.write(f"git {' '.join(args)} failed: {error}\n")
         sys.exit(2)
-    return out.decode("utf-8", errors="replace")
+    return out.decode("utf-8", errors="surrogateescape")
 
 
 def mask(value: str) -> str:
@@ -221,7 +237,7 @@ def allowed_env_files(rev: str) -> set[str]:
         ["git", "show", f"{rev}:{ALLOW_LIST}"],
         capture_output=True,
         encoding="utf-8",
-        errors="replace",
+        errors="surrogateescape",
     )
     lines = out.stdout.splitlines() if out.returncode == 0 else []
     paths = (line.split("#", 1)[0].strip() for line in lines)
@@ -302,8 +318,11 @@ def _unquote(name: str) -> str:
     )
 
 
-def added_lines(diff: str, end: float | None = None) -> Iterator[tuple[str, int, str]]:
-    """(path, new line number, text) of every added line in a unified diff (-U0).
+def added_lines(
+    diff: str, end: float | None = None, seen: set[str] | None = None
+) -> Iterator[tuple[str, int, str]]:
+    """(path, new line number, text) of every added line in a unified diff (-U0). Adds the path of
+    each file in the diff to `seen`.
 
     Raises OutOfTime when the clock reaches `end`: one file can have millions of lines."""
     path, lineno = None, 0
@@ -325,6 +344,8 @@ def added_lines(diff: str, end: float | None = None) -> Iterator[tuple[str, int,
         elif raw.startswith("+++ "):
             target = _unquote(raw[4:])
             path = None if target == "/dev/null" else re.sub(r"^b/", "", target)
+            if seen is not None and path is not None:
+                seen.add(path)
         elif m := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw):
             old, lineno, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
 
@@ -355,16 +376,22 @@ def collect(
 def _all_lines(files: list[str]) -> Iterator[tuple[str, int, str]]:
     for f in files:
         try:
-            with open(f, encoding="utf-8", errors="ignore") as fh:
+            with open(native(f), encoding="utf-8", errors="ignore") as fh:
                 for i, text in enumerate(fh, 1):
                     yield f, i, text.rstrip("\n")
         except (IsADirectoryError, FileNotFoundError):
             continue
+        except OSError as exc:
+            # Some systems say so if they can't have a file with this name.
+            if exc.errno not in (errno.EILSEQ, errno.EINVAL):
+                raise
 
 
 def _diff(rng: list[str], *options: str, paths: list[str] | None = None) -> str:
     return git(
-        *("--literal-pathspecs", "-c", "core.quotePath=false", "diff", "-U0"),
+        *("--literal-pathspecs", "-c", "core.quotePath=false"),
+        # On a Mac, git would change `e` + accent in `paths` into one character.
+        *("-c", "core.precomposeUnicode=false", "diff", "-U0"),
         *("--no-color", "--no-ext-diff", "--no-textconv", "--diff-filter=ACMRT"),
         *("--src-prefix=a/", "--dst-prefix=b/", *options, *rng, "--", *(paths or [])),
     )
@@ -377,6 +404,7 @@ def hidden_lines(rng: list[str]) -> Iterator[tuple[str, int, str]]:
     files = _hidden_files(rng)
     order = {path: i for i, (_new, _old, path) in enumerate(files)}
     todo, left = [], []
+    seen: set[str] = set()
     total = total_old = 0
     for new, old, path in sorted(files, key=lambda f: f[0] + f[1]):
         if total + new > HIDDEN_LIMIT or total_old + old > HIDDEN_OLD_LIMIT:
@@ -390,7 +418,8 @@ def hidden_lines(rng: list[str]) -> Iterator[tuple[str, int, str]]:
             size += todo[0][0]
             batch.append(todo.pop(0)[1])
         try:
-            yield from added_lines(_diff(rng, "--text", paths=batch), end)
+            diff = _diff(rng, "--text", "--no-renames", paths=batch)
+            yield from added_lines(diff, end, seen)
         except OutOfTime as stop:
             # Git prints the files in its own order: what comes before this one is done.
             here = order.get(stop.path or "", 0)
@@ -399,18 +428,31 @@ def hidden_lines(rng: list[str]) -> Iterator[tuple[str, int, str]]:
             break
     else:
         left = [path for _size, path in todo] + left
-    if left:
-        names = ", ".join(left[:5])
-        more = f" and {len(left) - 5} more" if len(left) > 5 else ""
+    _warn(
+        f"limits: {HIDDEN_LIMIT // 1_000_000} MB of new and {HIDDEN_OLD_LIMIT // 1_000_000} MB "
+        f"of old content, {HIDDEN_SECONDS} seconds",
+        left,
+    )
+    # Every other file with content must have been in a diff: never skip one in silence.
+    known = seen.union(left)
+    _warn(
+        "git can't find the name on this system",
+        [path for new, _old, path in files if new and path not in known],
+    )
+
+
+def _warn(why: str, paths: list[str]) -> None:
+    if paths:
+        names = ", ".join(map(readable, paths[:5]))
+        more = f" and {len(paths) - 5} more" if len(paths) > 5 else ""
         sys.stderr.write(
-            "warning: not fully scanned for secrets (limits: "
-            f"{HIDDEN_LIMIT // 1_000_000} MB of new and {HIDDEN_OLD_LIMIT // 1_000_000} MB "
-            f"of old content, {HIDDEN_SECONDS} seconds): {names}{more}\n"
+            f"warning: not fully scanned for secrets ({why}): {names}{more}\n"
         )
 
 
 def _hidden_files(rng: list[str]) -> list[tuple[int, int, str]]:
-    """(new size, old size, path) of each changed file without visible lines, in git's order."""
+    """(new size, old size, path) of each changed file with new content but no visible lines, in
+    git's order."""
     options = ["diff", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff"]
     options += ["--no-textconv", "--diff-filter=ACMRT"]
     stats = git(*options, "--numstat", *rng).split("\0")
@@ -419,20 +461,22 @@ def _hidden_files(rng: list[str]) -> list[tuple[int, int, str]]:
         return []
     raw = git(*options, "--raw", *rng).split("\0")
     changes = [  # "<modes> <old hash> <new hash> <status>", then the path
-        (raw[i].split()[2:4], raw[i + 1])
+        (raw[i].split()[2:5], raw[i + 1])
         for i in range(0, len(raw) - 1, 2)
         if raw[i + 1] in hidden
     ]
     # One call for all: a call per file takes too long for a commit with many images.
     out = git(
         *("cat-file", "--batch-check=%(objectsize)"),
-        data="".join(f"{old}\n{new}\n" for (old, new), _path in changes),
+        data="".join(f"{old}\n{new}\n" for (old, new, _status), _path in changes),
     ).splitlines()
     # "<hash> missing" if git doesn't have the object, such as the old version of a new file
     sizes = [int(size) if size.isdigit() else 0 for size in out]
     return [
         (sizes[2 * i + 1], sizes[2 * i], path)
-        for i, (_hashes, path) in enumerate(changes)
+        for i, ((old, new, status), path) in enumerate(changes)
+        # The same content: only the mode changed. But a link that became a file (T) counts.
+        if old != new or status == "T"
     ]
 
 
@@ -451,9 +495,8 @@ def main(argv: list[str] | None = None) -> int:
     # The system's encoding may lack a character.
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace")
-    os.chdir(
-        git("rev-parse", "--show-toplevel").rstrip("\r\n")
-    )  # git's paths start there
+    # git's paths start there
+    os.chdir(native(git("rev-parse", "--show-toplevel").rstrip("\r\n")))
     files, lines = collect(args)
     findings: list[Finding] = []
     allowed = allowed_env_files(args.head if args.base else "HEAD")
@@ -473,6 +516,8 @@ def main(argv: list[str] | None = None) -> int:
             text = ENV_VALUE.sub(_quoted, text)
         findings.extend(scan_line(path, lineno, text))
 
+    for finding in findings:
+        finding.path, finding.detail = map(readable, (finding.path, finding.detail))
     if args.json:
         print(json.dumps([asdict(f) for f in findings], indent=2))
     else:
