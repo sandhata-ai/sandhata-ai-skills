@@ -85,6 +85,29 @@ Use subagents elsewhere where they help: a **planner** subagent (advanced) for n
 
 Where a tool has no subagents (Cursor, the web apps), run the reviewer as a **separate chat on the most capable model** and paste the findings back.
 
+## Where the tokens go
+
+An agent sends the whole conversation again with every call, so a small context saves far more than short answers. In 7 days of Claude Code sessions on one of our machines (about 20,000 calls, mostly Opus), this was the cost at list price:
+
+| Part | Share |
+|---|---|
+| Storing new context: tool output, files, instructions, and sessions stored again after their cache expired | 45% |
+| Reading the conversation again | 34% |
+| Output, mostly thinking and tool commands | 22% |
+| Chat text, part of the output (estimated) | under 1% |
+
+So `sandhata-concise` is mainly about context. No session had loaded it in that week, so the session-start hook now gives its core rules to every session ([hooks](hooks.md)).
+
+**Measured for 0.23.0:** three tasks in a made-up repository, five runs each with 0.22.5 and with 0.23.0, on Opus 5.6 in Claude Code, each in a new session. All 30 runs gave the right result.
+
+| Task | Median cost before | After | Change |
+|---|---|---|---|
+| Find what decides a setting | $0.249 | $0.159 | -36% |
+| Find the cause in a log of 24,000 lines | $0.144 | $0.111 | -23% |
+| Fix a small bug with failing tests | $0.127 | $0.128 | none |
+
+These are small tasks. We haven't measured long sessions, other models or other tools.
+
 ## Concise output
 
 Short answers save output tokens and reading time. Sandhata makes this **mandatory** with its own skill plus each tool's built-in setting, rather than a third-party plugin:

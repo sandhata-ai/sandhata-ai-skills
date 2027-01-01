@@ -2,9 +2,15 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
-## [Unreleased]
+## [0.23.0] - 2027-01-01
+
+### Added
+- The session-start hook gives every session the core rules of `sandhata-concise`: keep the context small, cap long output, combine calls, answer short, and never skip tests or reviews to save tokens.
+- `docs/model-policy.md` shows where the tokens go, and what this release saves in three measured tasks.
 
 ### Changed
+- `sandhata-concise` 0.2.0: it now covers the whole token use, above all the size of the context, and not only the length of chat replies.
+- `sandhata-review-before-push` 0.3.2: prefer a fresh reviewer, with the earlier findings, over one with a large context that has been idle for long.
 - CI also runs the tests of the secret scan on Windows.
 
 ## [0.22.5] - 2027-01-01

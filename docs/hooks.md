@@ -4,7 +4,7 @@ Skills tell an AI assistant *how* to work. **Hooks** are commands the tool itsel
 
 | Hook point | What the Sandhata hook does | Why |
 |---|---|---|
-| **Session start** | Gives the agent short repo facts: the Sandhata standards, the branch, uncommitted changes, the last 3 commits, and your own notes from `.sandhata/session-notes.md` (gitignored) | The agent starts with the right rules and context, so you don't re-explain where you left off |
+| **Session start** | Gives the agent short repo facts: the Sandhata standards, the core rules for using few tokens (`sandhata-concise`), the branch, uncommitted changes, the last 3 commits, and your own notes from `.sandhata/session-notes.md` (gitignored) | The agent starts with the right rules and context, so you don't re-explain where you left off |
 | **Before a tool runs** (pre-tool) | Blocks destructive or policy-breaking commands. Runs the secret scan before `git commit` and `git push`. **Blocks a push until a reviewer has approved the code** ([review gate](#the-review-gate)). Blocks reading secret files into the AI's context. | A deterministic guard rail that doesn't depend on the model remembering the rules |
 | **When a turn ends** (stop, Claude Code only) | Shows you what the turn used in tokens, and adds it to a local log ([token use](#token-use)) | You see what a task costs, without spending tokens on the report |
 | **After a file edit** (post-tool) | Formats the edited file with the repo's own formatter (`ruff format`, or `prettier` if it's installed in `node_modules`) | Consistent style without spending review time on it |

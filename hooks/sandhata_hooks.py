@@ -1368,6 +1368,17 @@ def fmt(p: dict, tool: str) -> int:
 # ---------------------------------------------------------------- context
 
 
+# The core of sandhata-concise. It is read again with every call, so keep it short.
+LEAN = """\
+- Tokens (sandhata-concise): every call sends the whole conversation again, so keep it small.
+  - Search first, then read only the part you need. Read a short file once as a whole.
+  - Write long output to a temporary file; show the exit code, the failures and the summary.
+  - Combine independent commands in one call. Don't poll or fetch the same thing twice.
+  - Use a subagent only for wide or independent work, and ask it for conclusions.
+  - In chat, answer first and keep it short. Write commits, PRs, reviews, docs and warnings in full.
+  - Never skip tests, checks or a review, or guess, to save tokens."""
+
+
 def context(p: dict, tool: str) -> int:
     root = repo_root(p)
     lines = [
@@ -1377,6 +1388,7 @@ def context(p: dict, tool: str) -> int:
         "- Code you write is reviewed by a separate reviewer subagent before any push "
         "(sandhata-review-before-push). Fix every BLOCKER and MAJOR first.",
         "- Unit coverage stays at 100%. No hard-coded secrets; never commit .env or key files.",
+        LEAN,
     ]
     if review_gate_on():
         lines.append(
