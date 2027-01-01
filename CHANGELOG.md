@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [Unreleased]
+
+### Fixed
+- `docs/model-policy.md`: the figures for where the tokens go now cover exactly 7 days. Before, they also counted older parts of sessions that were still in use. The conclusion is the same.
+
 ## [0.23.0] - 2027-01-01
 
 ### Added
