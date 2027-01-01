@@ -73,7 +73,7 @@ Give it the code and the goal, **not your own opinion that the code is correct**
 - Re-run the self-checks after the fixes.
 
 ### 4. Re-review until clean
-Send the updated diff back to the **same reviewer** (so it can check its earlier findings) or a fresh one. If the same reviewer has been idle for long and its context is large, a fresh one with the earlier findings and the new diff costs less. Repeat until there are no BLOCKER or MAJOR findings.
+Send the updated diff back to the **same reviewer** (so it can check its earlier findings) or a fresh one. If the same reviewer has been idle for long and its context is large, a fresh one costs less. Give it the earlier findings and the whole updated diff: it reviews the full change, not only the fixes. Repeat until there are no BLOCKER or MAJOR findings.
 - Stop after **3 rounds**. If findings keep coming back, the plan is wrong. Escalate to the `sandhata-planner` agent or to a human, and **don't push**.
 
 ### 5. Record the approval

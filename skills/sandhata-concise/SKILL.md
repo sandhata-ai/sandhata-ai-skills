@@ -25,7 +25,7 @@ An agent sends the whole conversation again with every call. So what you let **i
 1. **Search first, then read the part you need.** Search for the symbol or the message, then read those lines with enough around them to understand them. Read a short file once as a whole; several small reads of it cost more.
 2. **Cap long output before you see it.** For a command that may print a lot (tests, builds, logs, diffs, JSON), write the full output to a temporary file. Show its exit code, the failures and the summary, and look further into the file only if you need to. Keep the exit code of the command itself: `cmd | tail` returns the one of `tail`.
 3. **Ask for less.** Use quiet flags, a count, a list of file names, selected fields or a limit, rather than everything.
-4. **Don't fetch the same thing twice.** Don't read a file again that you have just read or edited, and don't repeat a check when nothing has changed.
+4. **Don't fetch the same thing twice.** Don't read a file again that you have just read or edited, and don't repeat a check when nothing has changed, unless you are looking for a flaky result or another skill asks for it.
 5. **Prefer text to screenshots**, unless the look is what you check. Take a part of the screen rather than all of it.
 
 ## Make fewer calls
@@ -34,7 +34,7 @@ An agent sends the whole conversation again with every call. So what you let **i
 - **Stop when you know enough.** Don't confirm the same fact in a second way, unless a mistake there would be costly.
 
 ## Subagents, sessions and models
-- **Use a subagent** for a wide search or independent work whose details you don't need. Don't use one for a few calls: it starts with its own full set of instructions. Give it the goal, the paths and what you already know, and ask for conclusions rather than file contents.
+- **Use a subagent** for a wide search or independent work whose details you don't need. Don't use one for a few calls: it starts with its own full set of instructions. Give it the goal, the paths and what you already know, and ask for conclusions rather than file contents. For a reviewer, follow `sandhata-review-before-push`: the code and the goal, not your opinion of it.
 - **An agent or session with a large context that has been idle is expensive to continue:** once its cache has expired, everything is stored again. Start a fresh one with a short brief, unless it needs what it remembers.
 - **Unrelated task, new session.** Suggest it to the user when the topic changes and the conversation is long. Don't decide it for them.
 - **Match the model and effort to the task** (`docs/model-policy.md`): a standard model for routine, well-specified work; an advanced one for planning, design and every review.
@@ -62,7 +62,13 @@ It doesn't make code shorter either: code follows the language skill.
 
 | Instead of | Do |
 |---|---|
-| Run the full test suite and read 3,000 lines | `pytest -q > "$log" 2>&1; echo "exit $?"; grep -E '^(FAILED\|ERROR)' "$log"; tail -n 3 "$log"` |
+| Run the full test suite and read 3,000 lines | Write the output to a file, then show the exit code, the failures and the summary (below) |
 | Read a 2,000-line file to find one setting | Search for the setting, then read 40 lines around it |
 | `git diff` on a large branch | `git diff --stat` first, then the files that matter. A review still reads every changed line. |
 | "Great question! I went ahead and ran the tests, and everything looks good!" | "Yes: 128 passed, 0 failed (`pytest -q`, 14 s)." |
+
+```bash
+log=$(mktemp)
+pytest -q > "$log" 2>&1; echo "exit $?"
+grep -e '^FAILED' -e '^ERROR' "$log"; tail -n 3 "$log"
+```

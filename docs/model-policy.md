@@ -98,7 +98,7 @@ An agent sends the whole conversation again with every call, so a small context 
 
 So `sandhata-concise` is mainly about context. No session had loaded it in that week, so the session-start hook now gives its core rules to every session ([hooks](hooks.md)).
 
-**Measured for 0.23.0:** three tasks in a made-up repository, five runs each with 0.22.5 and with 0.23.0, on Opus 5.6 in Claude Code, each in a new session. All 30 runs gave the right result.
+**Measured for 0.23.0:** three tasks in a made-up repository, five runs each with 0.22.5 and with 0.23.0, on Opus 5.6 in Claude Code, each in a new session. All 30 runs gave the right result. No run loaded the skill itself, so this is the effect of the rules from the session-start hook.
 
 | Task | Median cost before | After | Change |
 |---|---|---|---|
