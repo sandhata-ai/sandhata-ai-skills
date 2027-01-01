@@ -38,6 +38,8 @@ class GitRepo:
             ["config", "user.email", "t@example.com"],
             ["config", "user.name", "t"],
             ["config", "commit.gpgsign", "false"],
+            # Windows: also allow names in the index that can't be on disk there.
+            ["config", "core.protectNTFS", "false"],
         ):
             run(["git", *c], self.path)
         self.write("README.md", "base\n")
@@ -193,10 +195,11 @@ class HygieneTests(unittest.TestCase):
 
     def test_large_binary_files_do_not_stop_the_scan(self) -> None:
         self.repo.write(".gitattributes", "*.lock -diff\n")
-        for name in ("a[1].lock", "*.lock", "z.py"):
+        for name in ("a[1].lock", "z.py"):
             self.repo.write(name, f"key = '{STRIPE}'\n")
         (self.repo.path / "big.bin").write_bytes(b"\0\n" * 10_000_001)
         run(["git", "add", "-A"], self.repo.path)
+        self.stage(b"*.lock", f"key = '{STRIPE}'\n".encode())
         done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
         paths = sorted(f["path"] for f in json.loads(done.stdout))
         self.assertEqual(paths, ["*.lock", "a[1].lock", "z.py"])
@@ -264,15 +267,17 @@ class HygieneTests(unittest.TestCase):
         self.assertIn("seconds): b.png, c.png\n", done.stderr)
 
     def test_the_warning_names_only_what_is_left(self) -> None:
-        for name in ('a "b".png', "a\tb.png", "caf\u00e9 x.png"):
-            (self.repo.path / name).write_bytes(b"\0\n")
+        names = (b'a "b".png', b"a\tb.png", "caf\u00e9 x.png".encode())
+        for name in names:
+            self.stage(name, b"\0\n")
         (self.repo.path / "d.png").write_bytes(b"\0\nx")
-        self.repo.commit("old")
-        for name in ('a "b".png', "a\tb.png", "caf\u00e9 x.png"):
-            (self.repo.path / name).write_bytes(b"\0\n\0\n")
+        run(["git", "add", "d.png"], self.repo.path)
+        run(["git", "commit", "-q", "-m", "old"], self.repo.path)
+        for name in names:
+            self.stage(name, b"\0\n\0\n")
         (self.repo.path / "d.png").write_bytes(b"\0\n")  # it only loses a line
         (self.repo.path / "e.png").write_bytes(b"\0\n" * 90)
-        run(["git", "add", "-A"], self.repo.path)
+        run(["git", "add", "d.png", "e.png"], self.repo.path)
         done = self.scan_with_clock(0.5)
         self.assertIn("10 seconds): e.png\n", done.stderr)
 
@@ -303,12 +308,9 @@ class HygieneTests(unittest.TestCase):
             self.assertIn("s/a.lock:1", done.stdout, mode)
 
     def test_a_link_that_becomes_a_file_is_scanned(self) -> None:
-        link = self.repo.path / "l.py"
-        link.symlink_to("README.md")
-        self.repo.commit("link")
-        link.unlink()
-        self.repo.write("l.py", f"key = '{STRIPE}'\n")
-        run(["git", "add", "-A"], self.repo.path)
+        self.stage(b"l.py", b"README.md", mode=b"120000")
+        run(["git", "commit", "-q", "-m", "link"], self.repo.path)
+        self.stage(b"l.py", f"key = '{STRIPE}'\n".encode())
         _, findings = self.repo.hygiene("--staged")
         self.assertEqual([f["path"] for f in findings], ["l.py"])
 
@@ -344,12 +346,18 @@ class HygieneTests(unittest.TestCase):
 
     def test_special_characters_in_a_path(self) -> None:
         self.repo.write("caf\u00e9/.env", "A=1\n")
-        self.repo.write('caf\u00e9/a "b".py', f"key = '{STRIPE}'\n")
         run(["git", "add", "-A"], self.repo.path)
-        found = {"caf\u00e9/.env", 'caf\u00e9/a "b".py'}
-        for mode in ("--staged", "--all"):
-            _, findings = self.repo.hygiene(mode)
-            self.assertEqual({f["path"] for f in findings}, found, mode)
+        quoted, key = 'caf\u00e9/a "b".py', f"key = '{STRIPE}'\n"
+        self.stage(quoted.encode(), key.encode())
+        found = {"caf\u00e9/.env", quoted}
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual({f["path"] for f in findings}, found)
+        if os.name == "nt":
+            found.remove(quoted)  # it can't be on disk there
+        else:
+            self.repo.write(quoted, key)
+        _, findings = self.repo.hygiene("--all")
+        self.assertEqual({f["path"] for f in findings}, found)
 
     def stage(self, name: bytes, content: bytes, mode: bytes = b"100644") -> None:
         """Put a file in the index only: not every system can have every name on disk."""

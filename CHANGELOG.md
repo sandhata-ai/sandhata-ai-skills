@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [Unreleased]
+
+### Changed
+- CI also runs the tests of the secret scan on Windows.
+
 ## [0.22.5] - 2027-01-01
 
 ### Fixed
