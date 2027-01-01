@@ -382,7 +382,7 @@ def _all_lines(files: list[str]) -> Iterator[tuple[str, int, str]]:
         except (IsADirectoryError, FileNotFoundError):
             continue
         except OSError as exc:
-            # A tracked name that this system can't have, so the file isn't there.
+            # Some systems say so if they can't have a file with this name.
             if exc.errno not in (errno.EILSEQ, errno.EINVAL):
                 raise
 
@@ -461,21 +461,22 @@ def _hidden_files(rng: list[str]) -> list[tuple[int, int, str]]:
         return []
     raw = git(*options, "--raw", *rng).split("\0")
     changes = [  # "<modes> <old hash> <new hash> <status>", then the path
-        (raw[i].split()[2:4], raw[i + 1])
+        (raw[i].split()[2:5], raw[i + 1])
         for i in range(0, len(raw) - 1, 2)
         if raw[i + 1] in hidden
     ]
     # One call for all: a call per file takes too long for a commit with many images.
     out = git(
         *("cat-file", "--batch-check=%(objectsize)"),
-        data="".join(f"{old}\n{new}\n" for (old, new), _path in changes),
+        data="".join(f"{old}\n{new}\n" for (old, new, _status), _path in changes),
     ).splitlines()
     # "<hash> missing" if git doesn't have the object, such as the old version of a new file
     sizes = [int(size) if size.isdigit() else 0 for size in out]
     return [
         (sizes[2 * i + 1], sizes[2 * i], path)
-        for i, ((old, new), path) in enumerate(changes)
-        if old != new  # only the file mode changed
+        for i, ((old, new, status), path) in enumerate(changes)
+        # The same content: only the mode changed. But a link that became a file (T) counts.
+        if old != new or status == "T"
     ]
 
 

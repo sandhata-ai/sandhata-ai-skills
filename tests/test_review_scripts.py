@@ -5,6 +5,7 @@ Fake secrets are assembled at runtime so this file never contains one itself.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -203,6 +204,7 @@ class HygieneTests(unittest.TestCase):
             "(limits: 20 MB of new and 60 MB of old content, 10 seconds): big.bin",
             done.stderr,
         )
+        self.assertEqual(done.stderr.count("warning:"), 1)
 
     def git_calls(self) -> int:
         """Scan the staged files, find the key in z.py, and count the git processes."""
@@ -310,6 +312,15 @@ class HygieneTests(unittest.TestCase):
         _, findings = self.repo.hygiene("--staged")
         self.assertEqual([f["path"] for f in findings], ["l.py"])
 
+    def test_a_hidden_link_that_becomes_a_file_with_the_same_content(self) -> None:
+        self.repo.write(".gitattributes", "*.bin -diff\n")
+        run(["git", "add", "-A"], self.repo.path)
+        self.stage(b"a.bin", STRIPE.encode(), mode=b"120000")
+        run(["git", "commit", "-q", "-m", "link"], self.repo.path)
+        self.stage(b"a.bin", STRIPE.encode())
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([f["path"] for f in findings], ["a.bin"])
+
     def test_an_empty_context_line_counts(self) -> None:
         self.repo.write("a.py", "a\n\nb\n")
         self.repo.commit("old")
@@ -340,7 +351,7 @@ class HygieneTests(unittest.TestCase):
             _, findings = self.repo.hygiene(mode)
             self.assertEqual({f["path"] for f in findings}, found, mode)
 
-    def stage(self, name: bytes, content: bytes) -> None:
+    def stage(self, name: bytes, content: bytes, mode: bytes = b"100644") -> None:
         """Put a file in the index only: not every system can have every name on disk."""
         git = ["git", "-C", str(self.repo.path)]
         done = subprocess.run(
@@ -349,7 +360,7 @@ class HygieneTests(unittest.TestCase):
             capture_output=True,
             check=True,
         )
-        entry = b"100644 " + done.stdout.strip() + b"\t" + name + b"\0"
+        entry = mode + b" " + done.stdout.strip() + b"\t" + name + b"\0"
         subprocess.run(
             [*git, "update-index", "-z", "--index-info"], input=entry, check=True
         )
@@ -384,11 +395,43 @@ class HygieneTests(unittest.TestCase):
         _, findings = self.repo.hygiene("--all")
         self.assertEqual({f["path"] for f in findings}, expected)
 
+    def test_all_mode_skips_only_a_name_that_the_system_cannot_have(self) -> None:
+        code = """if True:
+            import io, runpy, sys
+            lines = runpy.run_path(sys.argv[1])["_all_lines"]
+            def fake(name, **_options):
+                if name in (b"ok", "ok"):
+                    return io.StringIO("x")
+                raise OSError(int(name), "no")
+            lines.__globals__["open"] = fake
+            print(list(lines(sys.argv[2:])))"""
+        cmd = [sys.executable, "-c", code, str(HYGIENE)]
+        done = run([*cmd, str(errno.EILSEQ), str(errno.EINVAL), "ok"], self.repo.path)
+        self.assertEqual(done.stdout.strip(), "[('ok', 1, 'x')]", done.stderr)
+        done = run([*cmd, str(errno.EACCES), "ok"], self.repo.path)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("PermissionError", done.stderr)
+
+    def test_an_allowed_env_file_in_a_folder_that_is_not_utf8(self) -> None:
+        self.stage(b".sandhata/allowed-env-files", b"\xff/.env\n")
+        run(["git", "commit", "-q", "-m", "allow"], self.repo.path)
+        self.stage(b"\xff/.env", b"A=1\n")
+        self.stage(b"\xfe/.env", b"A=1\n")
+        _, findings = self.repo.hygiene("--staged")
+        self.assertEqual([f["path"] for f in findings], ["\\xfe/.env"])
+
+    def test_a_git_error_stops_the_scan(self) -> None:
+        done = run([sys.executable, str(HYGIENE), "--base", "nowhere"], self.repo.path)
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("nowhere...HEAD", done.stderr)
+        self.assertIn("failed: fatal:", done.stderr)
+
     def test_a_file_that_git_does_not_find_is_named(self) -> None:
         code = "import runpy, sys; "
         code += "m = runpy.run_path(sys.argv[1])['hidden_lines']; "
         code += "m.__globals__['_diff'] = lambda *a, **k: ''; "
         code += "print(list(m(['--cached'])))"
+        self.repo.write(".gitattributes", "*.png -diff\n")
         self.stage(b"a.png", b"\0\n")
         self.stage(b"empty.png", b"")
         done = run([sys.executable, "-c", code, str(HYGIENE)], self.repo.path)
@@ -404,6 +447,7 @@ class HygieneTests(unittest.TestCase):
         for name in ("empty.bin", "mode.bin", "old.bin"):
             (self.repo.path / name).write_bytes(b"\0\n" * 99)
         self.repo.commit("old")
+        (self.repo.path / "new-empty.bin").write_bytes(b"")
         for name, value in (("renames", "copies"), ("noprefix", "true")):
             run(["git", "config", f"diff.{name}", value], self.repo.path)
         (self.repo.path / "empty.bin").write_bytes(b"")
