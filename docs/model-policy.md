@@ -87,13 +87,13 @@ Where a tool has no subagents (Cursor, the web apps), run the reviewer as a **se
 
 ## Where the tokens go
 
-An agent sends the whole conversation again with every call, so a small context saves far more than short answers. In 7 days of Claude Code sessions on one of our machines (about 20,000 calls, mostly Opus), this was the cost at list price:
+An agent sends the whole conversation again with every call, so a small context saves far more than short answers. In 7 days of Claude Code sessions on one of our machines (about 13,600 calls, mostly Opus), this was the cost at list price:
 
 | Part | Share |
 |---|---|
-| Storing new context: tool output, files, instructions, and sessions stored again after their cache expired | 45% |
-| Reading the conversation again | 34% |
-| Output, mostly thinking and tool commands | 22% |
+| Storing new context: tool output, files, instructions, and sessions stored again after their cache expired | 47% |
+| Reading the conversation again | 31% |
+| Output, mostly thinking and tool commands | 21% |
 | Chat text, part of the output (estimated) | under 1% |
 
 So `sandhata-concise` is mainly about context. No session had loaded it in that week, so the session-start hook now gives its core rules to every session ([hooks](hooks.md)).
