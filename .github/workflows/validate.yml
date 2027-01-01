@@ -29,7 +29,8 @@ jobs:
           mkdir -p /tmp/target
           bash scripts/install.sh --tool all --scope project --target /tmp/target --dry-run
 
-  # The hook commands have to work, or do nothing, in PowerShell too.
+  # The hook commands have to work, or do nothing, in PowerShell too. And the secret scan depends on
+  # how the system handles file names.
   hooks-on-windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -38,4 +39,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m unittest -v tests.test_hooks.PortableCommandTests
+      - name: Test the hook commands
+        run: python -m unittest -v tests.test_hooks.PortableCommandTests
+      - name: Test the secret scan
+        run: python -m unittest -v tests.test_review_scripts.HygieneTests

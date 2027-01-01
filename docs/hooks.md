@@ -133,7 +133,7 @@ It copies the scripts to `~/.sandhata/hooks/` and merges the hooks into `~/.clau
   - Token report: `python3 ~/.sandhata/hooks/sandhata_hooks.py usage-report --days 30`
   - Approval by a reviewer: `python3 ~/.sandhata/hooks/sandhata_hooks.py approve <files>`
   - For unattended reviews, allow that command, and also the full path that the block message shows: `Bash(python3 ~/.sandhata/hooks/sandhata_hooks.py approve:*)` and `Bash(python3 /Users/you/.sandhata/hooks/sandhata_hooks.py approve:*)`.
-- **Windows:** CI runs the hook commands there in PowerShell. We haven't tried a whole Claude Code session.
+- **Windows:** CI runs the hook commands there in PowerShell, and the tests of the secret scan. We haven't tried a whole Claude Code session.
 - **Taking them out:** the same command with `--remove`. The logs stay.
 
 This is for you alone. Colleagues and cloud agents get the hooks only from a repository that has them committed.
