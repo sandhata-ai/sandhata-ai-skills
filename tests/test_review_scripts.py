@@ -340,6 +340,79 @@ class HygieneTests(unittest.TestCase):
             _, findings = self.repo.hygiene(mode)
             self.assertEqual({f["path"] for f in findings}, found, mode)
 
+    def stage(self, name: bytes, content: bytes) -> None:
+        """Put a file in the index only: not every system can have every name on disk."""
+        git = ["git", "-C", str(self.repo.path)]
+        done = subprocess.run(
+            [*git, "hash-object", "-w", "--stdin"],
+            input=content,
+            capture_output=True,
+            check=True,
+        )
+        entry = b"100644 " + done.stdout.strip() + b"\t" + name + b"\0"
+        subprocess.run(
+            [*git, "update-index", "-z", "--index-info"], input=entry, check=True
+        )
+
+    def test_names_that_are_not_utf8(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.stage(b"caf\xe9.bin", b"\0\n" + key)
+        self.stage(b"caf\xe8.txt", key)
+        self.stage(b"\xff/.env", b"A=1\n")
+        self.stage("cafe\u0301.bin".encode(), b"\0\n" + key)  # e + accent
+        done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
+        found = {f["path"] for f in json.loads(done.stdout)}
+        expected = {"caf\\xe9.bin", "caf\\xe8.txt", "\\xff/.env", "cafe\u0301.bin"}
+        if os.name == "nt":  # git can't be given this name there
+            expected.remove("caf\\xe9.bin")
+            self.assertIn("find the name on this system): caf\\xe9.bin\n", done.stderr)
+        else:
+            self.assertEqual(done.stderr, "")
+        self.assertEqual(found, expected)
+
+    def test_all_mode_with_a_name_that_is_not_utf8(self) -> None:
+        key = f"key = '{STRIPE}'\n".encode()
+        self.stage(b"caf\xe9.txt", key)
+        self.repo.write("z.py", key.decode())
+        run(["git", "add", "z.py"], self.repo.path)
+        expected = {"z.py"}
+        try:
+            (self.repo.path / os.fsdecode(b"caf\xe9.txt")).write_bytes(key)
+            expected.add("caf\\xe9.txt")
+        except (OSError, UnicodeError):
+            pass  # a Mac and Windows can't have this name on disk
+        _, findings = self.repo.hygiene("--all")
+        self.assertEqual({f["path"] for f in findings}, expected)
+
+    def test_a_file_that_git_does_not_find_is_named(self) -> None:
+        code = "import runpy, sys; "
+        code += "m = runpy.run_path(sys.argv[1])['hidden_lines']; "
+        code += "m.__globals__['_diff'] = lambda *a, **k: ''; "
+        code += "print(list(m(['--cached'])))"
+        self.stage(b"a.png", b"\0\n")
+        self.stage(b"empty.png", b"")
+        done = run([sys.executable, "-c", code, str(HYGIENE)], self.repo.path)
+        self.assertEqual(done.stdout.strip(), "[]")
+        self.assertEqual(
+            done.stderr.strip(),
+            "warning: not fully scanned for secrets "
+            "(git can't find the name on this system): a.png",
+        )
+
+    def test_hidden_files_without_new_content_give_no_warning(self) -> None:
+        self.repo.write(".gitattributes", "*.bin -diff\n")
+        for name in ("empty.bin", "mode.bin", "old.bin"):
+            (self.repo.path / name).write_bytes(b"\0\n" * 99)
+        self.repo.commit("old")
+        for name, value in (("renames", "copies"), ("noprefix", "true")):
+            run(["git", "config", f"diff.{name}", value], self.repo.path)
+        (self.repo.path / "empty.bin").write_bytes(b"")
+        (self.repo.path / "old.bin").rename(self.repo.path / "new.bin")
+        run(["git", "add", "-A"], self.repo.path)
+        run(["git", "update-index", "--chmod=+x", "mode.bin"], self.repo.path)
+        done = run([sys.executable, str(HYGIENE), "--staged", "--json"], self.repo.path)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+
     def test_staged_mode(self) -> None:
         self.repo.write(".env.local", "A=1\n")
         run(["git", "add", ".env.local"], self.repo.path)

@@ -2,6 +2,16 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.22.5] - 2027-01-01
+
+### Fixed
+- The secret scan also reads binary and other hidden files whose name isn't valid UTF-8 or, on a Mac, has an accent stored as a separate character. Before, it skipped them without a word. Messages show a byte that isn't UTF-8 as `\xe9`.
+- If git can't find such a file by its name, as on Windows, the scan names it as not scanned.
+- `--all` also reads text files whose name isn't valid UTF-8.
+
+### Changed
+- `sandhata-code-review` 0.4.8: the secret scan as above.
+
 ## [0.22.4] - 2026-12-31
 
 ### Fixed
