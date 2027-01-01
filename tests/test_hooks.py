@@ -961,6 +961,8 @@ class FormatAndContextTests(unittest.TestCase):
             plain = run("context", payload, "claude").stdout
             self.assertIn("Sandhata standards", plain)
             self.assertIn("on branch feature", plain)
+            self.assertIn("Never skip tests, checks or a review", plain)
+            self.assertLess(len(sandhata_hooks.LEAN), 800)
             self.assertIn("Left off at step 3.", plain)
             self.assertIn(
                 "additional_context",
