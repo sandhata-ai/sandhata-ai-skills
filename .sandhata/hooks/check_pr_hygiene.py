@@ -164,7 +164,17 @@ class Finding:
 # Binary and other hidden files are scanned last, smallest first, up to these limits (bytes and
 # seconds). So they can't use up the time of the hook that runs this, and stop the main scan.
 HIDDEN_LIMIT = 20_000_000
+# The old versions of these files: git prints their lines too, but only the new ones are scanned.
+HIDDEN_OLD_LIMIT = 60_000_000
 HIDDEN_SECONDS = 10
+
+
+class OutOfTime(Exception):
+    """The time ran out in this file (None: can't tell which)."""
+
+    def __init__(self, path: str | None) -> None:
+        super().__init__(path)
+        self.path = path
 
 
 def git(*args: str, data: str = "") -> str:
@@ -271,12 +281,37 @@ def scan_line(path: str, lineno: int, text: str) -> list[Finding]:
     return found
 
 
-def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
-    """(path, new line number, text) of every added line in a unified diff (-U0)."""
+def _unquote(name: str) -> str:
+    """The name in a `+++ ` line. Git quotes one with a special character, as C does."""
+    name = name.rstrip("\t")  # git adds one to a name with a space
+    if not name.startswith('"'):
+        return name
+    known = {
+        "a": "\a",
+        "b": "\b",
+        "f": "\f",
+        "n": "\n",
+        "r": "\r",
+        "t": "\t",
+        "v": "\v",
+    }
+    return re.sub(
+        r"\\([0-7]{3}|.)",
+        lambda m: chr(int(m[1], 8)) if len(m[1]) == 3 else known.get(m[1], m[1]),
+        name[1:-1],
+    )
+
+
+def added_lines(diff: str, end: float | None = None) -> Iterator[tuple[str, int, str]]:
+    """(path, new line number, text) of every added line in a unified diff (-U0).
+
+    Raises OutOfTime when the clock reaches `end`: one file can have millions of lines."""
     path, lineno = None, 0
     old = new = 0  # lines left in this hunk: until then, nothing is a header
     for raw in diff.split("\n"):  # splitlines() also splits at a form feed and others
         if old > 0 or new > 0:
+            if end is not None and time.monotonic() >= end:
+                raise OutOfTime(path)
             if raw.startswith("+"):
                 if path is not None:
                     yield path, lineno, raw[1:]
@@ -288,9 +323,7 @@ def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
                 # context; git may drop the space of an empty line
                 old, new, lineno = old - 1, new - 1, lineno + 1
         elif raw.startswith("+++ "):
-            target = raw[4:].strip()
-            if target.startswith('"'):  # git quotes a name with a special character
-                target = re.sub(r"\\(.)", r"\1", target[1:-1])
+            target = _unquote(raw[4:])
             path = None if target == "/dev/null" else re.sub(r"^b/", "", target)
         elif m := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", raw):
             old, lineno, new = int(m[1] or 1), int(m[2]), int(m[3] or 1)
@@ -341,41 +374,43 @@ def hidden_lines(rng: list[str]) -> Iterator[tuple[str, int, str]]:
     """Added lines of the changed files that a normal diff shows no lines for: binary files, and
     what .gitattributes marks as -diff. Names on stderr what is over the limits."""
     end = time.monotonic() + HIDDEN_SECONDS
-    todo, total = _hidden_files(rng), 0
-    left: list[str] = []  # of the batch in which the time ran out
-    while todo and not left and time.monotonic() < end:
+    files = _hidden_files(rng)
+    order = {path: i for i, (_new, _old, path) in enumerate(files)}
+    todo, left = [], []
+    total = total_old = 0
+    for new, old, path in sorted(files, key=lambda f: f[0] + f[1]):
+        if total + new > HIDDEN_LIMIT or total_old + old > HIDDEN_OLD_LIMIT:
+            left.append(path)
+            continue
+        total, total_old = total + new, total_old + old
+        todo.append((new + old, path))
+    while todo and time.monotonic() < end:
         batch, size = [], 0
         while todo and len(batch) < 200 and size < HIDDEN_LIMIT // 10:
-            if total + size + todo[0][0] > HIDDEN_LIMIT:
-                break
             size += todo[0][0]
             batch.append(todo.pop(0)[1])
-        if not batch:
+        try:
+            yield from added_lines(_diff(rng, "--text", paths=batch), end)
+        except OutOfTime as stop:
+            # Git prints the files in its own order: what comes before this one is done.
+            here = order.get(stop.path or "", 0)
+            rest = sorted((p for p in batch if order[p] >= here), key=order.__getitem__)
+            left = rest + [path for _size, path in todo] + left
             break
-        total += size
-        done: set[str] = set()
-        current = ""
-        for path, lineno, text in added_lines(_diff(rng, "--text", paths=batch)):
-            if path != current:
-                done.add(current)
-                current = path
-            if time.monotonic() >= end:  # one file can have millions of lines
-                left = [p for p in batch if p not in done]
-                break
-            yield path, lineno, text
-    left += [path for _size, path in todo]
+    else:
+        left = [path for _size, path in todo] + left
     if left:
-        limits = f"{HIDDEN_LIMIT // 1_000_000} MB or {HIDDEN_SECONDS} seconds"
-        names = ", ".join(left[:5]) + (
-            f" and {len(left) - 5} more" if len(left) > 5 else ""
-        )
+        names = ", ".join(left[:5])
+        more = f" and {len(left) - 5} more" if len(left) > 5 else ""
         sys.stderr.write(
-            f"warning: not fully scanned for secrets (over the limit of {limits}): {names}\n"
+            "warning: not fully scanned for secrets (limits: "
+            f"{HIDDEN_LIMIT // 1_000_000} MB of new and {HIDDEN_OLD_LIMIT // 1_000_000} MB "
+            f"of old content, {HIDDEN_SECONDS} seconds): {names}{more}\n"
         )
 
 
-def _hidden_files(rng: list[str]) -> list[tuple[int, str]]:
-    """(size, path) of each changed file without visible lines, smallest first."""
+def _hidden_files(rng: list[str]) -> list[tuple[int, int, str]]:
+    """(new size, old size, path) of each changed file without visible lines, in git's order."""
     options = ["diff", "-z", "--no-renames", "--no-abbrev", "--no-ext-diff"]
     options += ["--no-textconv", "--diff-filter=ACMRT"]
     stats = git(*options, "--numstat", *rng).split("\0")
@@ -383,20 +418,22 @@ def _hidden_files(rng: list[str]) -> list[tuple[int, str]]:
     if not hidden:
         return []
     raw = git(*options, "--raw", *rng).split("\0")
-    hashes = {  # "<modes> <hashes> <status>", then the path
-        raw[i + 1]: raw[i].split()[3]
+    changes = [  # "<modes> <old hash> <new hash> <status>", then the path
+        (raw[i].split()[2:4], raw[i + 1])
         for i in range(0, len(raw) - 1, 2)
         if raw[i + 1] in hidden
-    }
+    ]
     # One call for all: a call per file takes too long for a commit with many images.
-    sizes = git(
+    out = git(
         *("cat-file", "--batch-check=%(objectsize)"),
-        data="".join(f"{sha}\n" for sha in hashes.values()),
+        data="".join(f"{old}\n{new}\n" for (old, new), _path in changes),
     ).splitlines()
-    return sorted(  # "<hash> missing" if git doesn't have the object
-        (int(size) if size.isdigit() else 0, path)
-        for size, path in zip(sizes, hashes)  # noqa: B905 (Python 3.9 has no strict=)
-    )
+    # "<hash> missing" if git doesn't have the object, such as the old version of a new file
+    sizes = [int(size) if size.isdigit() else 0 for size in out]
+    return [
+        (sizes[2 * i + 1], sizes[2 * i], path)
+        for i, (_hashes, path) in enumerate(changes)
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
