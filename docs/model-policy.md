@@ -110,7 +110,7 @@ These are small tasks. We haven't measured long sessions, other models or other 
 
 ### What reviews cost
 
-In the same kind of count for reviews alone (192 reviewers in 7 days, $671 at list price), half of the cost came from second and later rounds. Most of that was avoidable: after about 5 minutes without a call, a subagent's context is no longer in the cache. The next round then paid to store it again, typically about 210,000 tokens. Such a round cost $1.91 (median), and one that started sooner $0.34.
+In the same kind of count for reviews alone (192 reviewers in 7 days, $671 at list price), half of the cost came from second and later rounds. About 40% of that half was for storing old context again: after about 5 minutes without a call, a subagent's context is no longer in the cache, and the next round pays for all of it, typically about 210,000 tokens. Such a round cost $1.91 (median), and one that started sooner $0.34. Not all of that difference is the cache, because the expensive rounds also did more work. We estimate that fresh reviewers would have saved 8 to 17% of the cost of all reviews.
 
 Since 0.25.0:
 - **The author picks the reviewer for the next round by age and size of context** (`sandhata-review-before-push`, step 4). Every round still covers the whole change.
@@ -124,7 +124,9 @@ Since 0.25.0:
 | First round | $0.72 | $0.53 | -27% |
 | Second round after a break: the same reviewer with 217,000 tokens of context before, a fresh one after | $1.67 | $0.49 | -71% |
 
-The costs are calculated from the tokens of each run, at the prices for subagents and with nothing in the cache at the start. This is one small project. A larger change costs a fresh reviewer more to read, so expect smaller savings there. A second round without a break stays with the same reviewer, and is as cheap as before.
+After these runs, our review tightened the wording for lockfiles, generated files and vendored code. Five more runs with the final text again found every planted error: one of each case above ($0.57 and $0.54), and three with a malicious line in a vendored file and a wrong value in a generated one.
+
+The costs are calculated from the tokens of each run, at the prices for subagents and with nothing in the cache at the start. This is one small project. A larger change costs a fresh reviewer more to read, so expect smaller savings there. The test doesn't cover a diff that is large enough to be read file by file. A second round without a break stays with the same reviewer, and is as cheap as before.
 
 ## Concise output
 

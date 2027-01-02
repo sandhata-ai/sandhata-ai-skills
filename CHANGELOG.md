@@ -6,7 +6,7 @@ This file records every notable change to the skills library. Versions follow [S
 
 ### Changed
 - `sandhata-review-before-push` 0.4.0: clear limits for when a fresh reviewer does the next round instead of the same one. It gets every earlier finding, checks each in the code, and still reviews the whole change. Fixes go back in one go.
-- `sandhata-code-review` 0.5.0: read each changed line once, large diffs file by file, and show only failures and summaries of tests and scans.
+- `sandhata-code-review` 0.5.0: read large diffs file by file, and show only failures, skipped tests and summaries of tests and scans. Lockfiles, generated files and vendored code are either checked by a named command or read.
 - The `sandhata-reviewer` agent for Claude Code has only the tools that a review needs, so it starts with less than half of the context. It no longer has a browser or connected services.
 
 ### Added

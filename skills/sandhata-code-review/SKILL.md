@@ -58,10 +58,13 @@ A fallback review is a full review, and **it may approve**, whatever the change 
 - Read the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, definition of done). Where they're stricter than this skill, they apply too.
 - **Open `references/hardening-checklist.md` together with the diff, in every review, also for a one-line change.** It holds Sandhata's own rules, and a review from general knowledge misses them. You need it in step 3. If you can't open it, the review is preliminary (step 5).
 
-**Read every changed line, but each only once, and nothing you don't need.** Everything you print stays in your context and is paid for again with every later step:
+**Read every changed line, but don't print the same thing twice without a reason.** Verifying a finding and the last look before you approve are good reasons. Everything you print stays in your context and is paid for again with every later step:
 - Start with the list of changed files and their sizes (`git diff --stat`). Read a small diff in one go, and one of more than about 400 lines file by file.
-- For lockfiles and generated or vendored files, check that they belong to the change and how they were made. Don't print them in full, but run the secret scan on them too.
-- Write the output of tests, builds and scans to a temporary file. Show the exit code, the failures and the summary, and open the file where that isn't enough.
+- Three kinds of file may be checked by a command instead of read. If you can't do that check, read the file. Name in your report what you checked this way.
+  - **Lockfile:** check every added or changed entry with a script: does the manifest or another package need it, does its URL use https and the usual registry, do version, URL and hash belong together, does it run an install script?
+  - **Generated file:** generate it again, and compare.
+  - **Vendored code:** compare it with the upstream release of that version.
+- Write the output of tests, builds and scans to a temporary file outside the repository. Show the exit code of the command itself (not of a `tail` after it), failures, skipped tests and the summary. Open the file where that isn't enough.
 - Run independent checks in one call.
 
 ### 2. Run the mechanical gates first

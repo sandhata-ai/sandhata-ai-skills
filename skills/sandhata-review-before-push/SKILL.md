@@ -82,10 +82,11 @@ Every round covers the whole updated change, not only the fixes. Choose the chea
 | Its last report is older **and** its context is larger | **A fresh one.** The tool no longer has the old context in its cache, so continuing would pay for all of it again. |
 | You can't tell how large its context is | The same one within about 5 minutes, otherwise a fresh one. |
 | The next change is a different one | **A fresh one**, always. |
+| It was a fallback, and an advanced model is available again | **A fresh one** on the advanced model. |
 
 In Claude Code, the message that a subagent has finished shows its context size (`subagent_tokens`).
 
-Brief a fresh reviewer as in step 2, and add **every earlier finding in full**, with what you did about it, and the number of the round. Ask it to check each one in the code. Repeat until there are no BLOCKER or MAJOR findings.
+Brief a fresh reviewer as in step 2, and add the number of the round and **every earlier report, word for word**, also findings that you dispute. Then say what you did about each finding. Ask it to check each one in the code. Repeat until there are no BLOCKER or MAJOR findings.
 - Stop after **3 rounds**, also if the reviewers differ. If findings keep coming back, the plan is wrong. Escalate to the `sandhata-planner` agent or to a human, and **don't push**.
 
 ### 5. Record the approval
