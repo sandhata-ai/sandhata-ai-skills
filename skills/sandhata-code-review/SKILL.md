@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.5.0
+  version: 0.5.1
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -59,8 +59,8 @@ A fallback review is a full review, and **it may approve**, whatever the change 
 - **Open `references/hardening-checklist.md` together with the diff, in every review, also for a one-line change.** It holds Sandhata's own rules, and a review from general knowledge misses them. You need it in step 3. If you can't open it, the review is preliminary (step 5).
 
 **Read every changed line, but don't print the same thing twice without a reason.** Verifying a finding and the last look before you approve are good reasons. Everything you print stays in your context and is paid for again with every later step:
-- Start with the list of changed files and their sizes (`git diff --stat`). Read a small diff in one go, and one of more than about 400 lines file by file.
-- Three kinds of file may be checked by a command instead of read. If you can't do that check, read the file. Name in your report what you checked this way.
+- Start with the list of changed files and their sizes (`git diff --stat`). Read a small diff in one go, and one of more than about 400 lines, not counting lockfiles, file by file.
+- Three kinds of file may be checked by a command instead of read. If you can't do exactly that check, for example because the generator is missing or you have no web access, **read every changed line of the file**, in parts if it's long. A script of your own that looks for unusual lines doesn't replace that: a bad line can look like all the others. Name in your report what you checked by command, and what you read.
   - **Lockfile:** check every added or changed entry with a script: does the manifest or another package need it, does its URL use https and the usual registry, do version, URL and hash belong together, does it run an install script?
   - **Generated file:** generate it again in a temporary copy outside the repository, and compare.
   - **Vendored code:** compare it with the upstream release of that version.

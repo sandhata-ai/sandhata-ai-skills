@@ -2,6 +2,12 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.25.1] - 2027-01-02
+
+### Fixed
+- `sandhata-code-review` 0.5.1: if a generated or vendored file or a lockfile can't be checked by the named command, the reviewer reads every changed line of it. A script that looks for unusual lines doesn't replace that. Lockfiles don't count towards the 400 lines above which a diff is read file by file.
+- `docs/model-policy.md`: how large the test diffs of 0.25.0 were, and how the reviewers read them.
+
 ## [0.25.0] - 2027-01-02
 
 ### Changed
