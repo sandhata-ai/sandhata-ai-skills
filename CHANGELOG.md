@@ -2,6 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.25.2] - 2027-01-02
+
+### Fixed
+- `sandhata-code-review` 0.5.2: if a generated or vendored file can't be compared with its source, and its changed lines are too many to read or it's a binary, that's a MAJOR finding. So the verdict is "changes requested". Before, the skill said not to approve, but named no verdict. For a removed file, the reviewer checks that nothing uses it any more.
+
 ## [0.25.1] - 2027-01-02
 
 ### Fixed

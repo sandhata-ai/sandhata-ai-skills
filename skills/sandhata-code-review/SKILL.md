@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.5.1
+  version: 0.5.2
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -61,7 +61,7 @@ A fallback review is a full review, and **it may approve**, whatever the change 
 **Read every changed line, but don't print the same thing twice without a reason.** Verifying a finding and the last look before you approve are good reasons. Everything you print stays in your context and is paid for again with every later step:
 - Start with the list of changed files and their sizes (`git diff --stat`). Leave lockfiles out of the diff that you read, and check them separately. Read a small diff in one go, and one of more than about 400 lines file by file. If the tool cuts the output off, read the rest in parts.
 - **Lockfile:** check every added or changed entry with a script: does the manifest or another package need it, does its URL use https and the usual registry, do version, URL and hash belong together, does it run an install script? Without web access, check the rest, and report that nobody has compared the hashes with the registry. Read the entries yourself only if you can't parse the file.
-- **Generated file:** generate it again in a temporary copy outside the repository, and compare. **Vendored code:** compare it with the upstream release of that version. If you can't do exactly that, for example because the generator is missing or you have no web access, **read every changed line of the file**, in parts if it's long. A script of your own that looks for unusual lines doesn't replace that. If the file is too long to read, don't approve: ask the author for the generator, the upstream source or a smaller file.
+- **Generated file:** generate it again in a temporary copy outside the repository, and compare. **Vendored code:** compare it with the upstream release of that version. If you can't do exactly that, for example because the generator is missing or you have no web access, **read every changed line of the file**, in parts if it's long. A script of your own that looks for unusual lines doesn't replace that. If there are too many changed lines to read, or it's a binary that you can't open, that's a MAJOR finding, because nobody knows what the change contains. The fix is the generator, the upstream source or a smaller file. For a removed file, check that nothing uses it any more instead of reading it.
 - Name in your report what you checked by command, and anything that you neither checked nor read.
 - Write the output of tests, builds and scans to a temporary file outside the repository. Show the exit code of the command itself (not of a `tail` after it), failures, skipped tests and the summary. Open the file where that isn't enough.
 - Run independent checks in one call.
@@ -138,7 +138,7 @@ Fix: remove it, rotate the key, and inject it server-side from the secret manage
 
 Severity levels:
 - **BLOCKER**: security hole, secret or key file, data leak, cross-tenant access, data loss, wrong behaviour, failing tests or CI, coverage below 100%.
-- **MAJOR**: likely bug, missing timeout or error handling, a reliability risk under load, a missing test for a behaviour, missing docs or config entries.
+- **MAJOR**: likely bug, missing timeout or error handling, a reliability risk under load, a missing test for a behaviour, missing docs or config entries, changes in a generated or vendored file (not a lockfile) that were neither compared with the source nor all read (step 1).
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 

@@ -66,6 +66,7 @@ The full rules, fixes and templates are in `sandhata-access-control`.
 
 ## 9. Containers, dependencies and supply chain
 - [MAJOR] Unpinned dependencies, or a lockfile not updated with the manifest. Treat lockfile changes as code.
+- [MAJOR] Changes in a generated or vendored file that were neither compared with the source nor all read (step 1 of the skill).
 - [BLOCKER] `curl … | sh` or similar in a Dockerfile.
 - [MAJOR] A container running as root (no `USER`), a base image not pinned by digest, or a runtime version past end of life (for example Python older than 3.10).
 - [MAJOR] Dev and test dependencies installed in the production image.
