@@ -13,7 +13,7 @@ description: >-
   git history.
 metadata:
   owner: ai-practice
-  version: 0.3.2
+  version: 0.4.0
   status: draft
   model-tier: adaptive
   adoption: mandatory
@@ -70,11 +70,24 @@ Give it the code and the goal, **not your own opinion that the code is correct**
 ### 3. Address every finding (author)
 - **BLOCKER and MAJOR:** fix them all. If you believe a finding is wrong, don't skip it silently. Answer it with evidence (the guard elsewhere, the test that covers it), and let the reviewer confirm on the next round.
 - **MINOR and NIT:** fix them if cheap. Otherwise list them in the PR description as known follow-ups.
+- Fix everything you are going to fix in one go, the cheap minors too, so that one more round is enough. After an approval, any further edit to a code file needs another round.
 - Re-run the self-checks after the fixes.
 
 ### 4. Re-review until clean
-Send the updated diff back to the **same reviewer** (so it can check its earlier findings) or a fresh one. If the same reviewer has been idle for long and its context is large, a fresh one costs less. Give it the earlier findings and the whole updated diff: it reviews the full change, not only the fixes. Repeat until there are no BLOCKER or MAJOR findings.
-- Stop after **3 rounds**. If findings keep coming back, the plan is wrong. Escalate to the `sandhata-planner` agent or to a human, and **don't push**.
+Every round covers the whole updated change, not only the fixes. Choose the cheaper reviewer for it:
+
+| Situation | Reviewer |
+|---|---|
+| Its last report is less than about 5 minutes old, or its context is below about 120,000 tokens | **The same one.** Tell it what you changed for each finding. |
+| Its last report is older **and** its context is larger | **A fresh one.** The tool no longer has the old context in its cache, so continuing would pay for all of it again. |
+| You can't tell how large its context is | The same one within about 5 minutes, otherwise a fresh one. |
+| The next change is a different one | **A fresh one**, always. |
+| It was a fallback, and an advanced model is available again | **A fresh one** on the advanced model, always. |
+
+In Claude Code, the message that a subagent has finished shows its context size (`subagent_tokens`).
+
+Brief a fresh reviewer as in step 2, and add the number of the round and **every earlier report, word for word**, also findings that you dispute. Then say what you did about each finding. Ask it to check each one in the code. Repeat until there are no BLOCKER or MAJOR findings.
+- Stop after **3 rounds**, also if the reviewers differ. If findings keep coming back, the plan is wrong. Escalate to the `sandhata-planner` agent or to a human, and **don't push**.
 
 ### 5. Record the approval
 Where the Sandhata hooks are installed, they block `git push` until every code file in it has been approved, exactly as it is. The **reviewer** records that, never the author, by running this in the repository:
