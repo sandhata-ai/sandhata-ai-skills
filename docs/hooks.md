@@ -74,15 +74,16 @@ To set the protected branches, use `SANDHATA_PROTECTED_BRANCHES` (default `main 
 In Claude Code, you see a line like this at the end of each turn:
 
 ```
-Tokens: 31k new, 255k cached, 4.1k written | Sonnet 5.5 | 2 subagents | about $0.18 at list price
+Tokens: 310k new, 2.6M cached, 41k written | Opus 5.6 (main, reviewer) $2.60, 81% | Sonnet 5.6 (implementer) $0.60, 19% | 2 subagents | about $3.20 at list price
 ```
 
+- **Which model did what:** every model of the turn, the most expensive first, with who used it, its cost and its share. `main` is the session itself; the other names are those of the subagents (`subagent` if the type isn't known). `compaction` is Claude Code's own summarising of a long conversation. If only the session ran, and on one model, you see just that model.
 - **new:** context that the model read for the first time. **cached:** context that it read again, at a small part of the price. **written:** its output, including thinking.
 - **Not a guess, and free:** the figures are those in the session's transcript, including subagents and compaction. The model doesn't count them, and the line isn't added to its context.
-- **The price is an estimate** at [list price](https://platform.claude.com/docs/en/about-claude/pricing). It isn't your bill, above all on a subscription. For a model that the script doesn't know, the line has no price.
+- **The price is an estimate** at [list price](https://platform.claude.com/docs/en/about-claude/pricing). It isn't your bill, above all on a subscription. If the script doesn't know a model's price, the line has no prices, and shows what each model wrote instead.
 - **Interrupted turns** show no line. What they used is in the next line of the session, and so is a background agent's use after the turn ended.
 
-Each line is also added to `.git/sandhata/usage.jsonl`. It has the time, the first part of the session ID, tokens and price per model, the names of the skills loaded, and the number of subagents. It **never** has prompts, answers, code, file names or branch names. Next to it, `usage-state/` remembers what has been counted: the session ID, message IDs and names of transcript files, for 30 days. Neither is committed, and nothing is sent anywhere. To add it up by model and by skill:
+Each line is also added to `.git/sandhata/usage.jsonl`. It has the time, the first part of the session ID, tokens and price per model and per agent, the names of the skills and agents used, and the number of subagents. It **never** has prompts, answers, code, file names or branch names. Next to it, `usage-state/` remembers what has been counted: the session ID, message IDs and names of transcript files, for 30 days. Neither is committed, and nothing is sent anywhere. To add it up by model, by role and by skill:
 
 ```bash
 python3 .sandhata/hooks/sandhata_hooks.py usage-report --days 30

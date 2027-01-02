@@ -2,7 +2,11 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
-## [Unreleased]
+## [0.24.0] - 2027-01-02
+
+### Added
+- The token line shows every model of the turn with who used it (the session itself or which subagent), its cost and its share of the total. Before, it only listed the names of the models.
+- The log records tokens and price per role, and `usage-report` has a table by role.
 
 ### Fixed
 - `docs/model-policy.md`: the figures for where the tokens go now cover exactly 7 days. Before, they also counted older parts of sessions that were still in use. The conclusion is the same.

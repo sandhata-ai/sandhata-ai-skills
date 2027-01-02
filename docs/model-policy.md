@@ -145,7 +145,7 @@ We **don't set a hard token cap per operation**. The tools can't enforce one con
 | **Size the work, not the tokens** | Keep PRs to roughly **400 changed lines** or fewer. Above that, review quality drops for people and models alike, so the review skill asks for the PR to be split. Plan in vertical slices that each fit in one PR. |
 | **Scope the context** | Point the assistant at the relevant folders, the diff and the linked issue rather than the whole repo. Skills load detail from `references/` only when needed. |
 | **Hand work to agents** | Broad searches and side tasks go to a standard-tier agent, which returns a summary. Only that summary enters the advanced model's context. |
-| **Watch usage** | In Claude Code, the [token line](hooks.md#token-use) shows what each turn used, and `usage-report` adds it up by model and skill. Track spend per team monthly (the Claude, OpenAI and GitHub admin consoles show usage). Investigate a task type when its cost keeps exceeding the typical figures below. |
+| **Watch usage** | In Claude Code, the [token line](hooks.md#token-use) shows what each turn used, and which model did what. `usage-report` adds it up by model, role and skill. Track spend per team monthly (the Claude, OpenAI and GitHub admin consoles show usage). Investigate a task type when its cost keeps exceeding the typical figures below. |
 
 **Typical spend to calibrate against.** These are starting points for spotting outliers, not limits. The AI Practice will refine them from real usage after the first month.
 
