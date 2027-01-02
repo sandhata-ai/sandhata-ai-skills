@@ -2,6 +2,16 @@
 
 This file records every notable change to the skills library. Versions follow [Semantic Versioning](https://semver.org/). The library version lives in `.claude-plugin/plugin.json`.
 
+## [0.25.0] - 2027-01-02
+
+### Changed
+- `sandhata-review-before-push` 0.4.0: clear limits for when a fresh reviewer does the next round instead of the same one. It gets every earlier finding, checks each in the code, and still reviews the whole change. Fixes go back in one go.
+- `sandhata-code-review` 0.5.0: read each changed line once, large diffs file by file, and show only failures and summaries of tests and scans.
+- The `sandhata-reviewer` agent for Claude Code has only the tools that a review needs, so it starts with less than half of the context. It no longer has a browser or connected services.
+
+### Added
+- `docs/model-policy.md` shows what reviews cost, and what these changes save in a test with planted errors.
+
 ## [0.24.0] - 2027-01-02
 
 ### Added

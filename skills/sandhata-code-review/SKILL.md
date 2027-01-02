@@ -13,7 +13,7 @@ model: opus
 effort: high
 metadata:
   owner: ai-practice
-  version: 0.4.8
+  version: 0.5.0
   status: draft
   model-tier: advanced
   adoption: mandatory
@@ -57,6 +57,12 @@ A fallback review is a full review, and **it may approve**, whatever the change 
 - Read the PR description and the linked issue. Check that the change does what the issue asked, and nothing it shouldn't.
 - Read the repo's own rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, definition of done). Where they're stricter than this skill, they apply too.
 - **Open `references/hardening-checklist.md` together with the diff, in every review, also for a one-line change.** It holds Sandhata's own rules, and a review from general knowledge misses them. You need it in step 3. If you can't open it, the review is preliminary (step 5).
+
+**Read every changed line, but each only once, and nothing you don't need.** Everything you print stays in your context and is paid for again with every later step:
+- Start with the list of changed files and their sizes (`git diff --stat`). Read a small diff in one go, and one of more than about 400 lines file by file.
+- For lockfiles and generated or vendored files, check that they belong to the change and how they were made. Don't print them in full, but run the secret scan on them too.
+- Write the output of tests, builds and scans to a temporary file. Show the exit code, the failures and the summary, and open the file where that isn't enough.
+- Run independent checks in one call.
 
 ### 2. Run the mechanical gates first
 Run these from the repository root. The script paths are relative to this skill's folder.
@@ -134,7 +140,7 @@ Severity levels:
 - **MINOR**: maintainability issue worth fixing now.
 - **NIT**: optional polish. Prefix it with `Nit:`.
 
-**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line, the model line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If the repo or your home folder has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>` (with `~/` in front if it's only in the home folder). The push is blocked until you do.
+**Reviewing for another agent before it pushes** (`sandhata-review-before-push`): don't post. Return the verdict line, the model line and the findings (`path:line [SEVERITY] title / scenario / fix`) to the agent that asked. On re-review, mark each earlier finding as resolved or still open. If another reviewer found them, check them in the code yourself: don't take the author's word that they are fixed. If the repo or your home folder has `.sandhata/hooks/sandhata_hooks.py`, record your approval once you have checked the change against the hardening checklist and no BLOCKER or MAJOR is left: run `python3 .sandhata/hooks/sandhata_hooks.py approve <the files you reviewed>` (with `~/` in front if it's only in the home folder). The push is blocked until you do.
 
 If you're not on GitHub, or can't post: produce the same structure in your reply. Put the summary first, then each finding as `path:line` followed by the inline comment text, ordered by severity.
 
