@@ -5,7 +5,7 @@ This file records every notable change to the skills library. Versions follow [S
 ## [0.25.1] - 2027-01-02
 
 ### Fixed
-- `sandhata-code-review` 0.5.1: if a generated or vendored file or a lockfile can't be checked by the named command, the reviewer reads every changed line of it. A script that looks for unusual lines doesn't replace that. Lockfiles don't count towards the 400 lines above which a diff is read file by file.
+- `sandhata-code-review` 0.5.1: if a generated or vendored file can't be compared with its source, the reviewer reads every changed line of it, and doesn't approve if it's too long to read. A script that looks for unusual lines doesn't replace that. Lockfiles are checked separately, by script. The report names what was neither checked nor read.
 - `docs/model-policy.md`: how large the test diffs of 0.25.0 were, and how the reviewers read them.
 
 ## [0.25.0] - 2027-01-02
