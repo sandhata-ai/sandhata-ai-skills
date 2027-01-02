@@ -6,9 +6,9 @@ session's own transcript, so the model neither counts nor sees them. Each run re
 written since the last one. What an interrupted turn or a background agent used is therefore in
 the next line. Every message counts once per session, wherever it is copied to.
 
-The log has numbers, and the names of models and skills. It never has prompts, code, answers,
-file names or branch names. The state has message IDs and the names of the transcript files.
-Both stay in `.git/sandhata/` on this machine.
+The log has numbers, and the names of models, skills and agents. It never has prompts, code,
+answers, file names or branch names. The state has message IDs and the names of the transcript
+files. Both stay in `.git/sandhata/` on this machine.
 
   python3 .sandhata/hooks/sandhata_hooks.py usage-report [--days 30]
 
@@ -24,7 +24,6 @@ import operator
 import os
 import re
 import time
-from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
@@ -188,6 +187,32 @@ def _requests(rows: list[dict], state: dict) -> Iterator[tuple[str, str, dict, s
                 yield key, senders.get(agent, "unknown"), usage, at
 
 
+def _role(path: Path) -> str:
+    """The kind of agent that a file under subagents/ is the transcript of."""
+    if not (path.name.startswith("agent-") and path.suffix == ".jsonl"):
+        return "compaction"
+    try:
+        meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        meta = None
+    kind = _dict(meta).get("agentType")
+    name = kind.split(":")[-1][:64] if isinstance(kind, str) else ""
+    return name or "subagent"
+
+
+def _add(sums: dict, model: str, counts: dict, usd: float | None) -> None:
+    """Add one request to the sums of its model. One unknown price makes the cost unknown."""
+    total = sums.setdefault(model, {**dict.fromkeys(KINDS, 0), "usd": 0.0})
+    for kind in KINDS:
+        total[kind] += counts[kind]
+    before = total["usd"]
+    total["usd"] = None if usd is None or before is None else before + usd
+
+
+def _finished(sums: dict) -> dict:
+    return {name: {**t, "usd": _rounded(t["usd"])} for name, t in sums.items()}
+
+
 def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
     """Add up what is new in the transcripts, and move the state forward."""
     first = not state
@@ -196,7 +221,7 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
     until = state.get("until", "")  # the time of the last row that we have seen
     # Of the whole session: a forked subagent's file starts with a copy of older messages.
     ids = dict.fromkeys(state.get("ids") or [])
-    found: dict[str, tuple[str, dict]] = {}
+    found: dict[str, tuple[str, dict, str]] = {}  # model, usage and role
     skills: set[str] = set()
     working: set[str] = set()
     for number, (name, path) in enumerate(files.items()):
@@ -204,6 +229,7 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
             rows, places[name] = _rows(path, places.get(name))
         except OSError:
             continue
+        role = _role(path) if number else "main"
         if first and number == 0:
             since = _start(rows, prompt)
         for row in rows:
@@ -223,27 +249,26 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
             if key not in found and path.name.startswith("agent-"):
                 working.add(name)
             # A copy can be from before the answer was complete.
-            best = found.get(key, ("", {}))[1].get("output_tokens") or 0
-            if key not in found or (usage.get("output_tokens") or 0) > best:
-                found[key] = (_model(model), usage)
-    models: dict[str, Counter] = {}
-    cost: dict[str, float | None] = {}
-    for model, usage in found.values():
-        tokens = models.setdefault(model, Counter())
-        tokens["new"] += (usage.get("input_tokens") or 0) + (
-            usage.get("cache_creation_input_tokens") or 0
-        )
-        tokens["cached"] += usage.get("cache_read_input_tokens") or 0
-        tokens["written"] += usage.get("output_tokens") or 0
+            _, best, first_role = found.get(key, ("", {}, role))
+            more = (usage.get("output_tokens") or 0) > (best.get("output_tokens") or 0)
+            if key not in found or more:
+                found[key] = (_model(model), usage, first_role)
+    models: dict[str, dict] = {}
+    roles: dict[str, dict] = {}
+    for model, usage, role in found.values():
+        counts = {
+            "new": (usage.get("input_tokens") or 0)
+            + (usage.get("cache_creation_input_tokens") or 0),
+            "cached": usage.get("cache_read_input_tokens") or 0,
+            "written": usage.get("output_tokens") or 0,
+        }
         price = _price(model, usage)
-        before = cost.get(model, 0.0)
-        cost[model] = None if price is None or before is None else before + price
+        _add(models, model, counts, price)
+        _add(roles.setdefault(role, {}), model, counts, price)
     state["ids"] = [*ids, *found]
     return {
-        "models": {
-            name: {**{k: tokens[k] for k in KINDS}, "usd": _rounded(cost[name])}
-            for name, tokens in models.items()
-        },
+        "models": _finished(models),
+        "roles": {role: _finished(sums) for role, sums in roles.items()},
         "skills": sorted(skills),
         "agents": len(working),
     }
@@ -295,6 +320,35 @@ def _usd(models: dict) -> str:
     return "under $0.01" if total < 0.005 else f"about ${total:.2f}"
 
 
+def _label(model: str, roles: dict) -> str:
+    """The model's name, with who used it if that was not only the main session."""
+    used = [role for role, models in roles.items() if model in models]
+    if used in ([], ["main"]):
+        return _name(model)
+    names = {role.removeprefix("sandhata-") for role in used}
+    names = sorted(names, key=lambda n: (n != "main", n))
+    return f"{_name(model)} ({', '.join(names)})"
+
+
+def _shares(models: dict, roles: dict) -> list[str]:
+    """Each model of the line. Several have their cost and share, or else what they wrote."""
+    if len(models) == 1:
+        return [_label(model, roles) for model in models]
+    if any(m["usd"] is None for m in models.values()):
+        order = sorted(models, key=lambda n: -models[n]["written"])
+        return [
+            f"{_label(n, roles)} {_short(models[n]['written'])} written" for n in order
+        ]
+    total = sum(m["usd"] for m in models.values())
+    parts = []
+    for name in sorted(models, key=lambda n: -models[n]["usd"]):
+        usd = models[name]["usd"]
+        cost = "under $0.01" if usd < 0.005 else f"${usd:.2f}"
+        share = "under 1%" if not total or usd * 100 < total else f"{usd / total:.0%}"
+        parts.append(f"{_label(name, roles)} {cost}, {share}")
+    return parts
+
+
 def line(record: dict) -> str:
     """The line for the user."""
     models = record["models"]
@@ -302,7 +356,7 @@ def line(record: dict) -> str:
     parts = [
         f"{_short(total['new'])} new, {_short(total['cached'])} cached, "
         f"{_short(total['written'])} written",
-        " + ".join(_name(m) for m in models),
+        *_shares(models, record.get("roles") or {}),
     ]
     if record["agents"]:
         parts.append(f"{record['agents']} subagent{'s' * (record['agents'] > 1)}")
@@ -388,19 +442,27 @@ def _table(title: str, groups: dict[str, list[dict]]) -> list[str]:
 
 
 def report(folder: Path, days: int) -> str:
-    """Totals by model and by the skills an operation used."""
+    """Totals by model, by role and by the skills an operation used."""
     entries = _entries(folder, days)
     if not entries:
         return f"No token use logged in the last {days} days."
     by_model: dict[str, list[dict]] = {}
+    by_role: dict[str, list[dict]] = {}
     by_skill: dict[str, list[dict]] = {}
     for entry in entries:
         for name, tokens in entry["models"].items():
             by_model.setdefault(_name(name), []).append({name: tokens})
+        roles = entry.get("roles") or {"(not recorded)": entry["models"]}
+        for role, models in roles.items():
+            for name, tokens in models.items():
+                key = f"{role}, {_name(name)}"
+                by_role.setdefault(key, []).append({name: tokens})
         skills = " + ".join(entry.get("skills") or []) or "(none loaded)"
         by_skill.setdefault(skills, []).append(entry["models"])
     lines = [f"Token use in the last {days} days, {len(entries)} operations", ""]
-    lines += [*_table("Model", by_model), "", *_table("Skills loaded", by_skill)]
+    for title, groups in (("Model", by_model), ("Role", by_role)):
+        lines += [*_table(title, groups), ""]
+    lines += _table("Skills loaded", by_skill)
     notes = "USD at list price, which isn't your bill on a subscription."
     if any(m["usd"] is None for e in entries for m in e["models"].values()):
         notes += " +: without models whose price isn't known here."

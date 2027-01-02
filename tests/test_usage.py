@@ -157,9 +157,12 @@ class CountingTests(UsageCase):
         self.write(prompt("p1"), answer("m1", tokens(100)))
         self.write(answer("a1", tokens(10), haiku), agent="one")
         self.write(answer("a2", tokens(20), haiku), agent="two")
-        self.assertIn("| Sonnet 5.5 + Haiku 5.5 | 2 subagents |", self.stop() or "")
+        self.assertIn(
+            "| Sonnet 5.5 under $0.01, 99% | Haiku 5.5 (subagent) under $0.01, 1% |",
+            self.stop(),
+        )
         self.write(answer("a3", tokens(5), haiku, at=9), agent="two")
-        self.assertIn("| Haiku 5.5 | 1 subagent |", self.stop() or "")
+        self.assertIn("| Haiku 5.5 (subagent) | 1 subagent |", self.stop() or "")
         self.assertEqual(self.log()[0]["models"][haiku]["new"], 30)
         self.assertEqual(self.log()[1]["models"][haiku]["new"], 5)
 
@@ -240,7 +243,9 @@ class CountingTests(UsageCase):
         self.stop()
         self.write(came, file="model-calls/calls.jsonl.record")
         text = self.stop() or ""
-        self.assertIn("50 new, 0 cached, 0 written | Sonnet 5.5 | under", text)
+        self.assertIn(
+            "50 new, 0 cached, 0 written | Sonnet 5.5 (compaction) | under", text
+        )
         self.assertNotIn(SECRET, (self.out / "usage.jsonl").read_text())
 
     def test_without_a_matching_prompt_the_last_one_starts_the_turn(self) -> None:
@@ -341,7 +346,8 @@ class PrivacyTests(UsageCase):
         self.stop()
         self.assertEqual(self.log()[0]["skills"], ["sandhata-python"])
         self.assertEqual(
-            sorted(self.log()[0]), ["agents", "models", "session", "skills", "time"]
+            sorted(self.log()[0]),
+            ["agents", "models", "roles", "session", "skills", "time"],
         )
         for path in self.out.rglob("*.json*"):
             self.assertNotIn(SECRET, path.read_text(encoding="utf-8"), path)
@@ -421,6 +427,150 @@ class TextTests(UsageCase):
         self.assertRegex(text, r"rev +1 ")
         self.assertRegex(text, r"\(none loaded\) +1 ")
         self.assertIn("isn't your bill", text)
+
+
+class RoleTests(UsageCase):
+    def agent(self, name: str, *rows: dict, meta: object = None) -> None:
+        self.write(*rows, agent=name)
+        if meta is not None:
+            path = self.dir / "abc-123" / "subagents" / f"agent-{name}.meta.json"
+            text = meta if isinstance(meta, str) else json.dumps(meta)
+            path.write_text(text, encoding="utf-8")
+
+    def test_the_log_says_which_agent_used_which_model(self) -> None:
+        opus = "claude-opus-5-6"
+        self.write(prompt("p1"), answer("m1", tokens(100, 20, 10), opus))
+        kind = {"agentType": "sandhata-skills:sandhata-reviewer"}
+        self.agent("r", answer("r1", tokens(50, 0, 5), opus), meta=kind)
+        self.agent(
+            "i",
+            answer("i1", tokens(30, 0, 3)),
+            meta={"agentType": "sandhata-implementer"},
+        )
+        self.write(*compaction("c1", tokens(7)), file="model-calls/calls.jsonl.record")
+        text = self.stop() or ""
+        self.assertRegex(
+            text,
+            r"\| Opus 5\.6 \(main, reviewer\) under \$0\.01, 90% "
+            r"\| Sonnet 5\.5 \(compaction, implementer\) under \$0\.01, 10% \| ",
+        )
+        entry = self.log()[0]
+        roles = entry["roles"]
+        self.assertEqual(
+            sorted(roles),
+            ["compaction", "main", "sandhata-implementer", "sandhata-reviewer"],
+        )
+        self.assertEqual(roles["main"][opus]["cached"], 20)
+        self.assertEqual(roles["compaction"][SONNET]["new"], 7)
+        for model, total in entry["models"].items():
+            parts = [r[model] for r in roles.values() if model in r]
+            for key in total:
+                self.assertAlmostEqual(sum(p[key] for p in parts), total[key], 5)
+
+    def test_a_bad_meta_file_gives_subagent(self) -> None:
+        bad = [None, "{not json", "[1]", {}, {"agentType": 7}, {"agentType": ""}]
+        bad.append({"agentType": "plugin:"})
+        self.write(prompt("p1"))
+        for i, meta in enumerate(bad):
+            self.agent(str(i), answer(f"a{i}", tokens(1)), meta=meta)
+        folder = self.dir / "abc-123" / "subagents"
+        self.agent("dir", answer("d", tokens(1)))
+        (folder / "agent-dir.meta.json").mkdir()
+        self.agent("bytes", answer("b", tokens(1)))
+        (folder / "agent-bytes.meta.json").write_bytes(b"\xff\xfe\x00")
+        self.stop()
+        self.assertEqual(list(self.log()[0]["roles"]), ["subagent"])
+        self.assertEqual(self.log()[0]["roles"]["subagent"][SONNET]["new"], 9)
+
+    def test_a_long_agent_type_is_cut(self) -> None:
+        self.write(prompt("p1"))
+        self.agent("a", answer("a1", tokens(1)), meta={"agentType": "x" * 100})
+        self.stop()
+        self.assertEqual(list(self.log()[0]["roles"]), ["x" * 64])
+
+    def test_a_copied_message_keeps_the_role_where_it_was_first_found(self) -> None:
+        self.write(prompt("p1"), answer("m1", tokens(10, 0, 3)))
+        self.agent("a", answer("a1", tokens(10, 0, 3)), meta={"agentType": "one"})
+        self.agent(
+            "b",
+            answer("m1", tokens(10, 0, 100)),
+            answer("a1", tokens(10, 0, 200)),
+            meta={"agentType": "two"},
+        )
+        self.stop()
+        roles = self.log()[0]["roles"]
+        self.assertEqual(sorted(roles), ["main", "one"])
+        self.assertEqual(roles["main"][SONNET]["written"], 100)
+        self.assertEqual(roles["one"][SONNET]["written"], 200)
+
+    def test_an_unknown_price_is_unknown_for_its_role_only(self) -> None:
+        self.write(prompt("p1"), answer("m1", tokens(1, 0, 40_000)))
+        self.agent(
+            "a",
+            answer("a1", tokens(1, 0, 50_000), "foo"),
+            meta={"agentType": "sandhata-implementer"},
+        )
+        self.assertTrue(
+            (self.stop() or "").endswith(
+                "| foo (implementer) 50k written | Sonnet 5.5 40k written | 1 subagent"
+            )
+        )
+        roles = self.log()[0]["roles"]
+        self.assertIsNone(roles["sandhata-implementer"]["foo"]["usd"])
+        self.assertEqual(roles["main"][SONNET]["usd"], 0.400002)
+
+    def test_cost_and_share_of_each_model(self) -> None:
+        def record(*usd: float) -> dict:
+            one = {"new": 0, "cached": 0, "written": 0}
+            names = ("claude-sonnet-5-6", "claude-opus-5-6")
+            models = {names[i]: {**one, "usd": u} for i, u in enumerate(usd)}
+            return {"models": models, "agents": 0}
+
+        self.assertIn(
+            "| Opus 5.6 $7.10, 95% | Sonnet 5.6 $0.40, 5% | about $7.50",
+            sandhata_usage.line(record(0.4, 7.1)),
+        )
+        self.assertIn(
+            "| Opus 5.6 $7.10, 100% | Sonnet 5.6 under $0.01, under 1% |",
+            sandhata_usage.line(record(0.001, 7.1)),
+        )
+        self.assertIn(
+            "Sonnet 5.6 under $0.01, under 1% | Opus 5.6 under $0.01, under 1% |",
+            sandhata_usage.line(record(0.0, 0.0)),
+        )
+
+    def test_roles_in_the_line(self) -> None:
+        model = {"new": 0, "cached": 0, "written": 0, "usd": 1.0}
+        names = ["sandhata-reviewer", "Explore", "main", "reviewer"]
+        record = {
+            "models": {SONNET: model},
+            "roles": {name: {SONNET: model} for name in names},
+            "agents": 0,
+        }
+        self.assertIn(
+            "| Sonnet 5.5 (main, Explore, reviewer) |", sandhata_usage.line(record)
+        )
+        del record["roles"]
+        self.assertIn("| Sonnet 5.5 | about", sandhata_usage.line(record))
+
+    def test_report_by_role(self) -> None:
+        self.write(prompt("p1"), answer("m1", tokens(100)))
+        self.agent(
+            "a",
+            answer("a1", tokens(2000)),
+            meta={"agentType": "sandhata-reviewer"},
+        )
+        self.stop()
+        old = self.log()[0]
+        del old["roles"]
+        with (self.out / "usage.jsonl").open("a") as f:
+            f.write(json.dumps(old) + "\n")
+        text = sandhata_usage.report(self.out, 30)
+        self.assertRegex(text, r"main, Sonnet 5\.5 +1 +100 ")
+        self.assertRegex(text, r"sandhata-reviewer, Sonnet 5\.5 +1 +2\.0k ")
+        self.assertRegex(text, r"\(not recorded\), Sonnet 5\.5 +1 +2\.1k ")
+        order = [text.index(t) for t in ("Model ", "Role ", "Skills loaded ")]
+        self.assertEqual(order, sorted(order))
 
 
 class CommandTests(UsageCase):
