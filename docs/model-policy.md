@@ -121,12 +121,12 @@ Since 0.25.0:
 
 | Review | Median cost before | After | Change |
 |---|---|---|---|
-| First round | $0.72 | $0.53 | -27% |
+| First round | $0.67 | $0.57 | -14% |
 | Second round after a break: the same reviewer with 217,000 tokens of context before, a fresh one after | $1.67 | $0.49 | -71% |
 
-After these runs, our review tightened the wording for lockfiles, generated files and vendored code. Five more runs with the final text again found every planted error: one of each case above ($0.57 and $0.54), and three with a malicious line in a vendored file and a wrong value in a generated one.
-
-The costs are calculated from the tokens of each run, at the prices for subagents and with nothing in the cache at the start. This is one small project. A larger change costs a fresh reviewer more to read, so expect smaller savings there. The test doesn't cover a diff that is large enough to be read file by file. A second round without a break stays with the same reviewer, and is as cheap as before.
+- **More files that are easy to skip:** three more first rounds with 0.25.0 had a malicious line in a vendored file and a wrong value in a generated one. All three found both.
+- **How we calculated:** from the tokens of each run, at the prices for subagents and with nothing in the cache at the start. The second-round runs used slightly earlier wording of the skills; one more run with nearly final wording cost $0.54 and found everything.
+- **Limits:** this is one small project, and no diff was large enough to be read file by file. A larger change costs a fresh reviewer more to read, so expect smaller savings there. First rounds took about 20 seconds longer. A second round without a break stays with the same reviewer, and is as cheap as before.
 
 ## Concise output
 

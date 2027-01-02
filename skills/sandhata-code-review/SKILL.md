@@ -62,7 +62,7 @@ A fallback review is a full review, and **it may approve**, whatever the change 
 - Start with the list of changed files and their sizes (`git diff --stat`). Read a small diff in one go, and one of more than about 400 lines file by file.
 - Three kinds of file may be checked by a command instead of read. If you can't do that check, read the file. Name in your report what you checked this way.
   - **Lockfile:** check every added or changed entry with a script: does the manifest or another package need it, does its URL use https and the usual registry, do version, URL and hash belong together, does it run an install script?
-  - **Generated file:** generate it again, and compare.
+  - **Generated file:** generate it again in a temporary copy outside the repository, and compare.
   - **Vendored code:** compare it with the upstream release of that version.
 - Write the output of tests, builds and scans to a temporary file outside the repository. Show the exit code of the command itself (not of a `tail` after it), failures, skipped tests and the summary. Open the file where that isn't enough.
 - Run independent checks in one call.
