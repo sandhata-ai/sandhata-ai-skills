@@ -5,7 +5,7 @@ This file records every notable change to the skills library. Versions follow [S
 ## [0.25.2] - 2027-01-02
 
 ### Fixed
-- `sandhata-code-review` 0.5.2: a generated or vendored file that can't be compared with its source and is too long to read is a MAJOR finding, so the verdict is "changes requested". Before, the skill said not to approve, but named no verdict for it.
+- `sandhata-code-review` 0.5.2: if a generated or vendored file can't be compared with its source, and its changed lines are too many to read or it's a binary, that's a MAJOR finding. So the verdict is "changes requested". Before, the skill said not to approve, but named no verdict. For a removed file, the reviewer checks that nothing uses it any more.
 
 ## [0.25.1] - 2027-01-02
 
