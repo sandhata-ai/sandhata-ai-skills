@@ -165,8 +165,10 @@ def _skill(row: dict) -> str | None:
     return name.split(":")[-1][:64] if isinstance(name, str) else None
 
 
-def _requests(rows: list[dict], state: dict) -> Iterator[tuple[str, str, dict, str]]:
-    """ID, model, usage and time of each request to a model."""
+def _requests(
+    rows: list[dict], state: dict
+) -> Iterator[tuple[str, str, dict, str, str]]:
+    """ID, model, usage, time and agent type (if the row has one) of each request to a model."""
     senders = state.setdefault("senders", {})
     for row in rows:
         at = str(row.get("timestamp") or "")
@@ -175,7 +177,8 @@ def _requests(rows: list[dict], state: dict) -> Iterator[tuple[str, str, dict, s
         if row.get("type") == "assistant" and message.get("id"):
             if usage := _usage(message.get("usage")):
                 model = str(message.get("model") or "unknown")
-                yield str(message["id"]), model, usage, at
+                kind = _agent_type(row.get("attributionAgent"))
+                yield str(message["id"]), model, usage, at, kind
         elif call.get("type") == "model_call":
             # Compaction: one row for what was sent, with the model, and one for what came back.
             agent = str(row.get("agentId"))
@@ -184,7 +187,12 @@ def _requests(rows: list[dict], state: dict) -> Iterator[tuple[str, str, dict, s
             came = _dict(call.get("came"))
             if usage := _usage(came.get("usage")):
                 key = str(came.get("requestId") or row.get("uuid"))
-                yield key, senders.get(agent, "unknown"), usage, at
+                yield key, senders.get(agent, "unknown"), usage, at, ""
+
+
+def _agent_type(value: object) -> str:
+    """Without the name of its plugin. Empty if there is none."""
+    return value.split(":")[-1][:64] if isinstance(value, str) else ""
 
 
 def _role(path: Path) -> str:
@@ -195,9 +203,7 @@ def _role(path: Path) -> str:
         meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         meta = None
-    kind = _dict(meta).get("agentType")
-    name = kind.split(":")[-1][:64] if isinstance(kind, str) else ""
-    return name or "subagent"
+    return _agent_type(_dict(meta).get("agentType")) or "subagent"
 
 
 def _add(sums: dict, model: str, counts: dict, usd: float | None) -> None:
@@ -240,7 +246,7 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
                 skills.add(skill)
             state["until"] = max(state.get("until", ""), at)
         # A message has a line for each of its parts, all with the usage of the whole message.
-        for key, model, usage, at in _requests(rows, state):
+        for key, model, usage, at, kind in _requests(rows, state):
             # "<synthetic>" is a message by the tool itself, such as an error.
             if since is None or at < since or model == "<synthetic>":
                 ids[key] = None
@@ -249,7 +255,9 @@ def _collect(files: dict[str, Path], state: dict, prompt: str | None) -> dict:
             if key not in found and path.name.startswith("agent-"):
                 working.add(name)
             # A copy can be from before the answer was complete.
-            _, best, first_role = found.get(key, ("", {}, role))
+            # The row knows better than the file: a fork's file can come before its parent's.
+            own = kind if number and kind else role
+            _, best, first_role = found.get(key, ("", {}, own))
             more = (usage.get("output_tokens") or 0) > (best.get("output_tokens") or 0)
             if key not in found or more:
                 found[key] = (_model(model), usage, first_role)
@@ -321,9 +329,9 @@ def _usd(models: dict) -> str:
 
 
 def _label(model: str, roles: dict) -> str:
-    """The model's name, with who used it if that was not only the main session."""
+    """The model's name, with who used it. Older records don't say who."""
     used = [role for role, models in roles.items() if model in models]
-    if used in ([], ["main"]):
+    if not used:
         return _name(model)
     names = {role.removeprefix("sandhata-") for role in used}
     names = sorted(names, key=lambda n: (n != "main", n))
@@ -333,7 +341,8 @@ def _label(model: str, roles: dict) -> str:
 def _shares(models: dict, roles: dict) -> list[str]:
     """Each model of the line. Several have their cost and share, or else what they wrote."""
     if len(models) == 1:
-        return [_label(model, roles) for model in models]
+        only_main = list(roles) == ["main"]
+        return [_label(model, {} if only_main else roles) for model in models]
     if any(m["usd"] is None for m in models.values()):
         order = sorted(models, key=lambda n: -models[n]["written"])
         return [

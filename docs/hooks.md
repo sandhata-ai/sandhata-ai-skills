@@ -77,7 +77,7 @@ In Claude Code, you see a line like this at the end of each turn:
 Tokens: 310k new, 2.6M cached, 41k written | Opus 5.6 (main, reviewer) $2.60, 81% | Sonnet 5.6 (implementer) $0.60, 19% | 2 subagents | about $3.20 at list price
 ```
 
-- **Which model did what:** every model of the turn, the most expensive first, with who used it, its cost and its share. `main` is the session itself; the other names are those of the subagents. If only the session ran, and on one model, you see just that model.
+- **Which model did what:** every model of the turn, the most expensive first, with who used it, its cost and its share. `main` is the session itself; the other names are those of the subagents (`subagent` if the type isn't known). `compaction` is Claude Code's own summarising of a long conversation. If only the session ran, and on one model, you see just that model.
 - **new:** context that the model read for the first time. **cached:** context that it read again, at a small part of the price. **written:** its output, including thinking.
 - **Not a guess, and free:** the figures are those in the session's transcript, including subagents and compaction. The model doesn't count them, and the line isn't added to its context.
 - **The price is an estimate** at [list price](https://platform.claude.com/docs/en/about-claude/pricing). It isn't your bill, above all on a subscription. If the script doesn't know a model's price, the line has no prices, and shows what each model wrote instead.

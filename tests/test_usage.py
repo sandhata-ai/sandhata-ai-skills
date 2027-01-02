@@ -158,7 +158,7 @@ class CountingTests(UsageCase):
         self.write(answer("a1", tokens(10), haiku), agent="one")
         self.write(answer("a2", tokens(20), haiku), agent="two")
         self.assertIn(
-            "| Sonnet 5.5 under $0.01, 99% | Haiku 5.5 (subagent) under $0.01, 1% |",
+            "| Sonnet 5.5 (main) under $0.01, 99% | Haiku 5.5 (subagent) under $0.01, 1% |",
             self.stop(),
         )
         self.write(answer("a3", tokens(5), haiku, at=9), agent="two")
@@ -503,6 +503,25 @@ class RoleTests(UsageCase):
         self.assertEqual(roles["main"][SONNET]["written"], 100)
         self.assertEqual(roles["one"][SONNET]["written"], 200)
 
+    def test_a_fork_that_is_read_before_its_parent_does_not_take_its_work(self) -> None:
+        def by(agent: object, *args: object) -> dict:
+            return {**answer(*args), "attributionAgent": agent}
+
+        reviewer = "sandhata-skills:sandhata-reviewer"
+        row = by(reviewer, "r1", tokens(5, 0, 50))
+        self.write(prompt("p1"), by("odd", "m1", tokens(1)))
+        fork = by("fork", "f1", tokens(3, 0, 1))
+        copy = answer("m1", tokens(1))
+        self.agent("a", copy, row, fork, meta={"agentType": "fork"})
+        self.agent("b", row, by(7, "r2", tokens(2)), meta={"agentType": reviewer})
+        self.agent("c", by("general-purpose", "g1", tokens(4)), meta={})
+        self.stop()
+        roles = self.log()[0]["roles"]
+        new = {role: models[SONNET]["new"] for role, models in roles.items()}
+        self.assertEqual(
+            new, {"main": 1, "sandhata-reviewer": 7, "fork": 3, "general-purpose": 4}
+        )
+
     def test_an_unknown_price_is_unknown_for_its_role_only(self) -> None:
         self.write(prompt("p1"), answer("m1", tokens(1, 0, 40_000)))
         self.agent(
@@ -512,7 +531,7 @@ class RoleTests(UsageCase):
         )
         self.assertTrue(
             (self.stop() or "").endswith(
-                "| foo (implementer) 50k written | Sonnet 5.5 40k written | 1 subagent"
+                "| foo (implementer) 50k written | Sonnet 5.5 (main) 40k written | 1 subagent"
             )
         )
         roles = self.log()[0]["roles"]
